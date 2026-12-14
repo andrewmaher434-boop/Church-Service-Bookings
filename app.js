@@ -2,6 +2,7 @@ import { firebaseConfig } from "./firebase-config.js";
 
 const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
+const PUBLIC_SYNC_KEY = "church-service-bookings-public-synced";
 const AGE_OPTIONS = [
   "كيجي",
   "حضانة",
@@ -152,11 +153,24 @@ async function deleteBooking(id) {
   const booking = bookings.find((item) => item.id === id);
   if (!isReady || !booking || !window.confirm(`هل تريد حذف حجز ${booking.church}؟`)) return;
   try {
-    await firebaseModules.deleteDoc(firebaseModules.doc(db, "bookings", id));
+    const batch = firebaseModules.writeBatch(db);
+    batch.delete(firebaseModules.doc(db, "bookings", id));
+    batch.delete(firebaseModules.doc(db, "publicBookings", id));
+    await batch.commit();
     if (editingId === id) resetForm();
   } catch (error) {
     showNotice(`تعذر حذف الحجز: ${error.message}`, true);
   }
+}
+
+function toPublicBooking(booking) {
+  return {
+    id: booking.id,
+    church: booking.church,
+    date: booking.date,
+    time: booking.time,
+    ages: booking.ages
+  };
 }
 
 function normalizeLegacyBooking(booking) {
@@ -202,18 +216,46 @@ async function migrateLocalBookings() {
     throw new Error("تعذر قراءة الحجوزات المحلية بصيغة صحيحة، ولم يتم نقلها.");
   }
   const legacyBookings = parsed.map(normalizeLegacyBooking);
-  for (let offset = 0; offset < legacyBookings.length; offset += 500) {
+  for (let offset = 0; offset < legacyBookings.length; offset += 250) {
     const batch = firebaseModules.writeBatch(db);
-    for (const booking of legacyBookings.slice(offset, offset + 500)) {
+    for (const booking of legacyBookings.slice(offset, offset + 250)) {
       batch.set(firebaseModules.doc(db, "bookings", booking.id), {
         ...booking,
         createdAt: firebaseModules.serverTimestamp()
       });
+      batch.set(
+        firebaseModules.doc(db, "publicBookings", booking.id),
+        toPublicBooking(booking)
+      );
     }
     await batch.commit();
   }
   localStorage.setItem(MIGRATION_KEY, "true");
   localStorage.removeItem(STORAGE_KEY);
+}
+
+async function syncPublicBookings(user) {
+  const token = await user.getIdTokenResult();
+  if (token.claims.role !== "admin") return;
+
+  const syncKey = `${PUBLIC_SYNC_KEY}:${user.uid}`;
+  if (localStorage.getItem(syncKey) === "true") return;
+
+  const snapshot = await firebaseModules.getDocs(
+    firebaseModules.collection(db, "bookings")
+  );
+  for (let offset = 0; offset < snapshot.docs.length; offset += 500) {
+    const batch = firebaseModules.writeBatch(db);
+    for (const bookingDoc of snapshot.docs.slice(offset, offset + 500)) {
+      const booking = { ...bookingDoc.data(), id: bookingDoc.id };
+      batch.set(
+        firebaseModules.doc(db, "publicBookings", booking.id),
+        toPublicBooking(booking)
+      );
+    }
+    await batch.commit();
+  }
+  localStorage.setItem(syncKey, "true");
 }
 
 function watchBookings() {
@@ -265,6 +307,11 @@ async function handleAuthState(user) {
   } catch (error) {
     if (isUnlocked) showNotice(`تعذر نقل الحجوزات المحفوظة سابقًا: ${error.message}`, true);
   }
+  try {
+    await syncPublicBookings(user);
+  } catch (error) {
+    if (isUnlocked) showNotice(`تعذر تجهيز جدول الزوار: ${error.message}`, true);
+  }
   if (!isUnlocked) return;
   watchBookings();
 }
@@ -308,7 +355,13 @@ form.addEventListener("submit", async (event) => {
   };
   const wasEditing = editingId !== null;
   try {
-    await firebaseModules.setDoc(firebaseModules.doc(db, "bookings", booking.id), booking);
+    const batch = firebaseModules.writeBatch(db);
+    batch.set(firebaseModules.doc(db, "bookings", booking.id), booking);
+    batch.set(
+      firebaseModules.doc(db, "publicBookings", booking.id),
+      toPublicBooking(booking)
+    );
+    await batch.commit();
     resetForm();
     showNotice(wasEditing ? "تم تحديث الحجز بنجاح." : "تم حفظ الحجز بنجاح.");
   } catch (error) {

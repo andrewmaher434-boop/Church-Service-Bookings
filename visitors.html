@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f3">
+  <title>الخدمات المحجوزة</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page">
+    <div class="topbar">
+      <a class="button secondary" href="index.html">العودة لتسجيل الدخول</a>
+    </div>
+    <header class="header">
+      <div class="eyebrow">إدارة الخدمة</div>
+      <h1>الخدمات المحجوزة</h1>
+      <p class="subtitle">مواعيد الخدمات المسجلة للزوار.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="visitor-bookings-title">
+      <div class="section-heading">
+        <h2 id="visitor-bookings-title">جدول الخدمات</h2>
+        <span id="visitor-booking-count" class="count"></span>
+      </div>
+      <p id="visitor-status" class="notice" role="status" aria-live="polite">جارٍ تحميل الخدمات...</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">الكنيسة</th>
+              <th scope="col">تاريخ الخدمة</th>
+              <th scope="col">ميعاد الخدمة</th>
+              <th scope="col">المرحلة العمرية</th>
+            </tr>
+          </thead>
+          <tbody id="visitor-booking-list"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="visitors.js"></script>
+</body>
+</html>
