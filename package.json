@@ -1,0 +1,11 @@
+{
+  "name": "church-service-bookings",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "set-user-role": "node set-user-role.js"
+  },
+  "devDependencies": {
+    "firebase-admin": "^14.6.0"
+  }
+}
