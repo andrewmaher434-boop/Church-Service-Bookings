@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f3">
+  <title>حجوزات الخدمات</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1d2c28;
+      --muted: #65736e;
+      --green: #276451;
+      --green-dark: #1e4f40;
+      --line: #e2e8e3;
+      --paper: #fff;
+      --background: #f6f7f3;
+      --danger: #a63d3d;
+      font-family: Tahoma, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--ink);
+      line-height: 1.6;
+    }
+
+    button, input { font: inherit; }
+
+    .page {
+      width: min(1050px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 38px 0 64px;
+    }
+
+    .header { margin-bottom: 26px; }
+    .eyebrow { color: var(--green); font-size: .9rem; font-weight: 700; }
+    h1 { margin: 4px 0 0; font-size: clamp(1.7rem, 4vw, 2.4rem); }
+    .subtitle { margin: 8px 0 0; color: var(--muted); }
+
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 8px 28px rgb(34 61 48 / 5%);
+      padding: clamp(18px, 4vw, 30px);
+      margin-bottom: 22px;
+    }
+
+    h2 { margin: 0 0 20px; font-size: 1.25rem; }
+
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label, legend { font-weight: 700; font-size: .94rem; }
+    input[type="text"], input[type="tel"], input[type="date"], input[type="time"], .search {
+      width: 100%;
+      min-height: 46px;
+      border: 1px solid #cfd9d2;
+      border-radius: 9px;
+      padding: 10px 12px;
+      color: var(--ink);
+      background: #fff;
+    }
+
+    input:focus {
+      outline: 3px solid rgb(39 100 81 / 17%);
+      border-color: var(--green);
+    }
+
+    fieldset {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px 14px;
+      margin: 18px 0 0;
+    }
+
+    legend { padding: 0 6px; }
+    .ages { display: flex; flex-wrap: wrap; gap: 10px; }
+    .age-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 11px;
+      cursor: pointer;
+    }
+
+    .age-option:has(input:checked) {
+      border-color: var(--green);
+      background: #edf5f0;
+      color: var(--green-dark);
+    }
+
+    input[type="checkbox"] { accent-color: var(--green); width: 17px; height: 17px; }
+    .actions { display: flex; gap: 10px; margin-top: 20px; }
+    .button {
+      min-height: 44px;
+      border: 0;
+      border-radius: 9px;
+      padding: 9px 18px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .primary { color: #fff; background: var(--green); }
+    .primary:hover { background: var(--green-dark); }
+    .secondary { color: var(--ink); background: #edf0ed; }
+    .text-button {
+      background: transparent;
+      color: var(--green-dark);
+      padding-inline: 8px;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .section-heading h2 { margin: 0; }
+    .count { color: var(--muted); font-size: .92rem; white-space: nowrap; }
+    .search { margin-bottom: 14px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: right; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-size: .88rem; font-weight: 700; }
+    td { min-width: 100px; }
+    td:first-child { min-width: 150px; font-weight: 700; }
+    td:last-child { min-width: 125px; white-space: nowrap; }
+    .row-action {
+      border: 0;
+      background: none;
+      color: var(--green-dark);
+      cursor: pointer;
+      padding: 5px;
+    }
+    .row-action.delete { color: var(--danger); }
+    .empty { color: var(--muted); text-align: center; padding: 28px 8px; }
+    .notice { min-height: 1.5em; margin: 12px 0 0; color: var(--green-dark); }
+    .notice.error { color: var(--danger); }
+
+    @media (max-width: 650px) {
+      .page { width: min(100% - 20px, 1050px); padding-top: 24px; }
+      .fields { grid-template-columns: 1fr; gap: 13px; }
+      .section-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+      .panel { border-radius: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="header">
+      <div class="eyebrow">إدارة الخدمة</div>
+      <h1>حجوزات الخدمات</h1>
+      <p class="subtitle">سجّل تفاصيل الخدمة وراجع الحجوزات في مكان واحد.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="form-title">
+      <h2 id="form-title">إضافة حجز جديد</h2>
+      <form id="booking-form">
+        <div class="fields">
+          <div class="field">
+            <label for="church">اسم الكنيسة</label>
+            <input id="church" name="church" type="text" autocomplete="organization" required>
+          </div>
+          <div class="field">
+            <label for="phone">رقم التليفون</label>
+            <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required>
+          </div>
+          <div class="field">
+            <label for="date">تاريخ الخدمة</label>
+            <input id="date" name="date" type="date" required>
+          </div>
+          <div class="field">
+            <label for="time">ميعاد الخدمة</label>
+            <input id="time" name="time" type="time" required>
+          </div>
+          <div class="field">
+            <label for="booked-by">اسم اللي حجز</label>
+            <input id="booked-by" name="bookedBy" type="text" autocomplete="name" required>
+          </div>
+        </div>
+
+        <fieldset>
+          <legend>سن المخدومين (يمكن اختيار أكثر من مرحلة)</legend>
+          <div class="ages">
+            <label class="age-option"><input type="checkbox" name="ages" value="كيجي"> كيجي</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="حضانة"> حضانة</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="ابتدائي ١"> ابتدائي ١</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="ابتدائي ٢"> ابتدائي ٢</label>
+          </div>
+        </fieldset>
+
+        <p id="form-notice" class="notice" role="status" aria-live="polite"></p>
+        <div class="actions">
+          <button class="button primary" type="submit">حفظ الحجز</button>
+          <button id="cancel-edit" class="button secondary" type="button" hidden>إلغاء التعديل</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="bookings-title">
+      <div class="section-heading">
+        <h2 id="bookings-title">الحجوزات المسجلة</h2>
+        <span id="booking-count" class="count"></span>
+      </div>
+      <label for="search" class="field">
+        <span>بحث باسم الكنيسة أو الحاجز أو رقم التليفون</span>
+        <input id="search" class="search" type="search" placeholder="اكتب للبحث...">
+      </label>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">الكنيسة</th>
+              <th scope="col">التليفون</th>
+              <th scope="col">تاريخ الخدمة</th>
+              <th scope="col">المعاد</th>
+              <th scope="col">الحاجز</th>
+              <th scope="col">المرحلة العمرية</th>
+              <th scope="col">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="booking-list"></tbody>
+        </table>
+      </div>
+      <p id="empty-state" class="empty" hidden>لا توجد حجوزات مسجلة حتى الآن.</p>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "church-service-bookings";
+    const form = document.querySelector("#booking-form");
+    const formTitle = document.querySelector("#form-title");
+    const notice = document.querySelector("#form-notice");
+    const list = document.querySelector("#booking-list");
+    const search = document.querySelector("#search");
+    const count = document.querySelector("#booking-count");
+    const emptyState = document.querySelector("#empty-state");
+    const cancelEdit = document.querySelector("#cancel-edit");
+    let bookings = loadBookings();
+    let editingId = null;
+
+    function loadBookings() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        const parsed = saved ? JSON.parse(saved) : [];
+        if (!Array.isArray(parsed)) {
+          showNotice("تعذر قراءة الحجوزات المحفوظة بصيغة صحيحة.", true);
+          return [];
+        }
+        return parsed;
+      } catch {
+        showNotice("تعذر قراءة الحجوزات المحفوظة من هذا المتصفح.", true);
+        return [];
+      }
+    }
+
+    function saveBookings() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
+        return true;
+      } catch {
+        showNotice("تعذر حفظ البيانات في هذا المتصفح. تأكد من تفعيل مساحة التخزين.", true);
+        return false;
+      }
+    }
+
+    function showNotice(message, isError = false) {
+      notice.textContent = message;
+      notice.classList.toggle("error", isError);
+    }
+
+    function createCell(value) {
+      const cell = document.createElement("td");
+      cell.textContent = value || "—";
+      return cell;
+    }
+
+    function renderBookings() {
+      const query = search.value.trim().toLocaleLowerCase("ar");
+      const filtered = bookings.filter((booking) =>
+        [booking.church, booking.phone, booking.bookedBy]
+          .some((value) => value.toLocaleLowerCase("ar").includes(query))
+      );
+      list.replaceChildren();
+      count.textContent = `${bookings.length} ${bookings.length === 1 ? "حجز" : "حجوزات"}`;
+      emptyState.hidden = filtered.length !== 0;
+      emptyState.textContent = bookings.length === 0
+        ? "لا توجد حجوزات مسجلة حتى الآن."
+        : "لا توجد نتائج مطابقة للبحث.";
+
+      for (const booking of filtered) {
+        const row = document.createElement("tr");
+        row.append(
+          createCell(booking.church),
+          createCell(booking.phone),
+          createCell(booking.date),
+          createCell(booking.time),
+          createCell(booking.bookedBy),
+          createCell(booking.ages.join("، "))
+        );
+
+        const actions = document.createElement("td");
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "row-action";
+        edit.textContent = "تعديل";
+        edit.setAttribute("aria-label", `تعديل حجز ${booking.church}`);
+        edit.addEventListener("click", () => startEditing(booking));
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "row-action delete";
+        remove.textContent = "حذف";
+        remove.setAttribute("aria-label", `حذف حجز ${booking.church}`);
+        remove.addEventListener("click", () => deleteBooking(booking.id));
+        actions.append(edit, remove);
+        row.append(actions);
+        list.append(row);
+      }
+    }
+
+    function resetForm() {
+      form.reset();
+      editingId = null;
+      formTitle.textContent = "إضافة حجز جديد";
+      form.querySelector('button[type="submit"]').textContent = "حفظ الحجز";
+      cancelEdit.hidden = true;
+      showNotice("");
+    }
+
+    function startEditing(booking) {
+      editingId = booking.id;
+      form.elements.church.value = booking.church;
+      form.elements.phone.value = booking.phone;
+      form.elements.date.value = booking.date;
+      form.elements.time.value = booking.time;
+      form.elements.bookedBy.value = booking.bookedBy;
+      form.querySelectorAll('input[name="ages"]').forEach((input) => {
+        input.checked = booking.ages.includes(input.value);
+      });
+      formTitle.textContent = "تعديل الحجز";
+      form.querySelector('button[type="submit"]').textContent = "حفظ التعديلات";
+      cancelEdit.hidden = false;
+      showNotice("");
+      form.elements.church.focus();
+    }
+
+    function deleteBooking(id) {
+      const booking = bookings.find((item) => item.id === id);
+      if (!booking || !window.confirm(`هل تريد حذف حجز ${booking.church}؟`)) return;
+      const previous = bookings;
+      bookings = bookings.filter((item) => item.id !== id);
+      if (!saveBookings()) {
+        bookings = previous;
+        return;
+      }
+      if (editingId === id) resetForm();
+      renderBookings();
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const ages = data.getAll("ages");
+      if (ages.length === 0) {
+        showNotice("اختر مرحلة عمرية واحدة على الأقل.", true);
+        form.querySelector('input[name="ages"]').focus();
+        return;
+      }
+
+      const booking = {
+        id: editingId || (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`),
+        church: data.get("church").trim(),
+        phone: data.get("phone").trim(),
+        date: data.get("date"),
+        time: data.get("time"),
+        bookedBy: data.get("bookedBy").trim(),
+        ages
+      };
+      const wasEditing = editingId !== null;
+      const previous = bookings;
+      bookings = editingId
+        ? bookings.map((item) => item.id === editingId ? booking : item)
+        : [booking, ...bookings];
+      if (!saveBookings()) {
+        bookings = previous;
+        return;
+      }
+      resetForm();
+      showNotice(wasEditing ? "تم تحديث الحجز بنجاح." : "تم حفظ الحجز بنجاح.");
+      renderBookings();
+    });
+
+    cancelEdit.addEventListener("click", resetForm);
+    search.addEventListener("input", renderBookings);
+    renderBookings();
+  </script>
+</body>
+</html>
