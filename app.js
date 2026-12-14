@@ -2,7 +2,7 @@ import { firebaseConfig } from "./firebase-config.js";
 
 const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
-const PUBLIC_SYNC_KEY = "church-service-bookings-public-synced";
+const PUBLIC_SYNC_KEY = "church-service-bookings-public-synced-v2";
 const AGE_OPTIONS = [
   "كيجي",
   "حضانة",
@@ -24,6 +24,7 @@ const notice = document.querySelector("#form-notice");
 const connectionStatus = document.querySelector("#connection-status");
 const list = document.querySelector("#booking-list");
 const search = document.querySelector("#search");
+const monthFilter = document.querySelector("#month-filter");
 const count = document.querySelector("#booking-count");
 const emptyState = document.querySelector("#empty-state");
 const cancelEdit = document.querySelector("#cancel-edit");
@@ -31,6 +32,7 @@ const phoneInput = document.querySelector("#phone");
 let auth;
 let db;
 let isUnlocked = false;
+let currentUserIsAdmin = false;
 let unsubscribeBookings = null;
 let bookings = [];
 let editingId = null;
@@ -43,6 +45,7 @@ function returnToLogin() {
   unsubscribeBookings?.();
   unsubscribeBookings = null;
   syncingUid = null;
+  currentUserIsAdmin = false;
   isReady = false;
   bookings = [];
   list.replaceChildren();
@@ -78,23 +81,54 @@ function createCell(value) {
 
 function renderBookings() {
   const queryText = search.value.trim().toLocaleLowerCase("ar");
-  const filtered = bookings.filter((booking) =>
-    [booking.church, booking.phone, booking.bookedBy]
-      .some((value) => value.toLocaleLowerCase("ar").includes(queryText))
-  );
+  const selectedMonth = monthFilter.value;
+  const filtered = bookings.filter((booking) => {
+    const matchesSearch = [booking.church, booking.phone, booking.bookedBy]
+      .some((value) => value.toLocaleLowerCase("ar").includes(queryText));
+    const matchesMonth = !selectedMonth || booking.date.slice(5, 7) === selectedMonth;
+    return matchesSearch && matchesMonth;
+  });
   list.replaceChildren();
-  count.textContent = `${bookings.length} ${bookings.length === 1 ? "حجز" : "حجوزات"}`;
+  count.textContent = selectedMonth
+    ? `${filtered.length} ${filtered.length === 1 ? "حجز" : "حجوزات"} في الشهر المحدد`
+    : `${filtered.length} ${filtered.length === 1 ? "حجز" : "حجوزات"}`;
   emptyState.hidden = filtered.length !== 0;
   emptyState.textContent = !isReady
     ? "جارٍ تحميل الحجوزات..."
-    : bookings.length === 0
+    : filtered.length === 0 && selectedMonth
+      ? "لا توجد حجوزات في هذا الشهر."
+      : bookings.length === 0
       ? "لا توجد حجوزات مسجلة حتى الآن."
       : "لا توجد نتائج مطابقة للبحث.";
 
   for (const booking of filtered) {
     const row = document.createElement("tr");
+    if (booking.completed === true) row.classList.add("completed-row");
+    const churchCell = createCell("");
+    const churchDetails = document.createElement("span");
+    churchDetails.textContent = booking.church || "—";
+    churchCell.append(churchDetails);
+    if (booking.completed === true) {
+      const completedLabel = document.createElement("span");
+      completedLabel.className = "completion-label";
+      completedLabel.textContent = "تمت";
+      churchCell.append(completedLabel);
+    }
+    if (currentUserIsAdmin) {
+      const completionLabel = document.createElement("label");
+      completionLabel.className = "completion-control";
+      const completionCheckbox = document.createElement("input");
+      completionCheckbox.type = "checkbox";
+      completionCheckbox.checked = booking.completed === true;
+      completionCheckbox.setAttribute("aria-label", `تمت خدمة ${booking.church}`);
+      completionCheckbox.addEventListener("change", () =>
+        updateCompletion(booking, completionCheckbox.checked, completionCheckbox)
+      );
+      completionLabel.append(completionCheckbox);
+      churchCell.prepend(completionLabel);
+    }
     row.append(
-      createCell(booking.church),
+      churchCell,
       createCell(booking.phone),
       createCell(booking.date),
       createCell(booking.time),
@@ -119,6 +153,29 @@ function renderBookings() {
     actions.append(edit, remove);
     row.append(actions);
     list.append(row);
+  }
+}
+
+async function updateCompletion(booking, completed, checkbox) {
+  if (!isReady || !currentUserIsAdmin) {
+    checkbox.checked = booking.completed === true;
+    return;
+  }
+  checkbox.disabled = true;
+  try {
+    const batch = firebaseModules.writeBatch(db);
+    batch.update(firebaseModules.doc(db, "bookings", booking.id), { completed });
+    batch.set(
+      firebaseModules.doc(db, "publicBookings", booking.id),
+      { ...toPublicBooking({ ...booking, completed }) },
+      { merge: true }
+    );
+    await batch.commit();
+  } catch (error) {
+    checkbox.checked = booking.completed === true;
+    showNotice(`تعذر تحديث حالة الخدمة: ${error.message}`, true);
+  } finally {
+    checkbox.disabled = false;
   }
 }
 
@@ -169,7 +226,8 @@ function toPublicBooking(booking) {
     church: booking.church,
     date: booking.date,
     time: booking.time,
-    ages: booking.ages
+    ages: booking.ages,
+    completed: booking.completed === true
   };
 }
 
@@ -190,6 +248,7 @@ function normalizeLegacyBooking(booking) {
     date: booking.date,
     time: booking.time,
     bookedBy: booking.bookedBy,
+    completed: false,
     ages: Array.isArray(booking.ages)
       ? booking.ages.map((age) => ({
           "ابتدائي ١": "أولى ابتدائي",
@@ -236,7 +295,8 @@ async function migrateLocalBookings() {
 
 async function syncPublicBookings(user) {
   const token = await user.getIdTokenResult();
-  if (token.claims.role !== "admin") return;
+  currentUserIsAdmin = token.claims.role === "admin";
+  if (!currentUserIsAdmin) return;
 
   const syncKey = `${PUBLIC_SYNC_KEY}:${user.uid}`;
   if (localStorage.getItem(syncKey) === "true") return;
@@ -351,6 +411,7 @@ form.addEventListener("submit", async (event) => {
     time: data.get("time"),
     bookedBy: data.get("bookedBy").trim(),
     ages,
+    completed: existingBooking?.completed === true,
     createdAt: existingBooking?.createdAt || firebaseModules.serverTimestamp()
   };
   const wasEditing = editingId !== null;
@@ -371,6 +432,7 @@ form.addEventListener("submit", async (event) => {
 
 cancelEdit.addEventListener("click", resetForm);
 search.addEventListener("input", renderBookings);
+monthFilter.addEventListener("change", renderBookings);
 
 async function initializeFirebase() {
   try {

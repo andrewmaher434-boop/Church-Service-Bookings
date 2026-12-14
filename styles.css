@@ -121,7 +121,20 @@ input[type="checkbox"] { accent-color: var(--green); width: 17px; height: 17px; 
 .section-heading h2 { margin: 0; }
 .count { color: var(--muted); font-size: .92rem; white-space: nowrap; }
 .search { margin-bottom: 14px; }
+.month-filter { max-width: 360px; margin-bottom: 14px; }
+select.search { cursor: pointer; }
 #connection-status { margin: 0 0 14px; }
+.completion-control { display: inline-flex; vertical-align: middle; margin-left: 9px; }
+.completion-control input { width: 18px; height: 18px; accent-color: var(--green); cursor: pointer; }
+.completion-label {
+  display: inline-block;
+  margin-inline-start: 8px;
+  color: var(--green-dark);
+  font-size: .82rem;
+  font-weight: 700;
+}
+.completed-row td { background: #eaf5ed; }
+.completed-row td:first-child { color: #1e5b35; }
 
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: right; }

@@ -3,6 +3,8 @@ import { firebaseConfig } from "./firebase-config.js";
 const status = document.querySelector("#visitor-status");
 const count = document.querySelector("#visitor-booking-count");
 const list = document.querySelector("#visitor-booking-list");
+const monthFilter = document.querySelector("#visitor-month-filter");
+let bookings = [];
 
 function createCell(value) {
   const cell = document.createElement("td");
@@ -26,7 +28,7 @@ async function loadPublicBookings() {
     const snapshot = await firestoreModule.getDocs(
       firestoreModule.collection(db, "publicBookings")
     );
-    const bookings = snapshot.docs
+    bookings = snapshot.docs
       .map((bookingDoc) => bookingDoc.data())
       .sort((first, second) =>
         first.date.localeCompare(second.date) ||
@@ -34,27 +36,48 @@ async function loadPublicBookings() {
         first.church.localeCompare(second.church, "ar")
       );
 
-    list.replaceChildren();
-    count.textContent = `${bookings.length} ${bookings.length === 1 ? "خدمة" : "خدمات"}`;
-    if (bookings.length === 0) {
-      showStatus("لا توجد خدمات محجوزة حاليًا.");
-      return;
-    }
-
-    for (const booking of bookings) {
-      const row = document.createElement("tr");
-      row.append(
-        createCell(booking.church),
-        createCell(booking.date),
-        createCell(booking.time),
-        createCell(Array.isArray(booking.ages) ? booking.ages.join("، ") : "")
-      );
-      list.append(row);
-    }
-    showStatus("الخدمات المحجوزة مرتبة حسب التاريخ والميعاد.");
+    renderBookings();
   } catch (error) {
     showStatus(`تعذر تحميل الخدمات: ${error.message}`, true);
   }
 }
 
+function renderBookings() {
+  const selectedMonth = monthFilter.value;
+  const filtered = bookings.filter((booking) =>
+    !selectedMonth || booking.date.slice(5, 7) === selectedMonth
+  );
+  list.replaceChildren();
+  count.textContent = selectedMonth
+    ? `${filtered.length} ${filtered.length === 1 ? "خدمة" : "خدمات"} في الشهر المحدد`
+    : `${filtered.length} ${filtered.length === 1 ? "خدمة" : "خدمات"}`;
+  if (filtered.length === 0) {
+    showStatus(selectedMonth
+      ? "لا توجد خدمات محجوزة في هذا الشهر."
+      : "لا توجد خدمات محجوزة حاليًا.");
+    return;
+  }
+
+  for (const booking of filtered) {
+    const row = document.createElement("tr");
+    if (booking.completed === true) row.classList.add("completed-row");
+    const churchCell = createCell(booking.church);
+    if (booking.completed === true) {
+      const completedLabel = document.createElement("span");
+      completedLabel.className = "completion-label";
+      completedLabel.textContent = "تمت";
+      churchCell.append(completedLabel);
+    }
+    row.append(
+      churchCell,
+      createCell(booking.date),
+      createCell(booking.time),
+      createCell(Array.isArray(booking.ages) ? booking.ages.join("، ") : "")
+    );
+    list.append(row);
+  }
+  showStatus("الخدمات المحجوزة مرتبة حسب التاريخ والميعاد.");
+}
+
+monthFilter.addEventListener("change", renderBookings);
 loadPublicBookings();

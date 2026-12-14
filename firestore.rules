@@ -14,7 +14,7 @@ service cloud.firestore {
         'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt'
       ])
       && request.resource.data.keys().hasOnly([
-        'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt'
+        'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt', 'completed'
       ])
       && request.resource.data.id == bookingId
       && request.resource.data.church is string
@@ -43,6 +43,7 @@ service cloud.firestore {
         'خامسة وسادسة بنات',
         'ندوة أهالي'
       ])
+      && (!('completed' in request.resource.data) || request.resource.data.completed is bool)
       && request.resource.data.createdAt is timestamp;
     }
 
@@ -51,7 +52,7 @@ service cloud.firestore {
         'id', 'church', 'date', 'time', 'ages'
       ])
       && request.resource.data.keys().hasOnly([
-        'id', 'church', 'date', 'time', 'ages'
+        'id', 'church', 'date', 'time', 'ages', 'completed'
       ])
       && request.resource.data.id == bookingId
       && request.resource.data.church is string
@@ -74,7 +75,8 @@ service cloud.firestore {
         'ندوات خامسة وسادسة أولاد',
         'خامسة وسادسة بنات',
         'ندوة أهالي'
-      ]);
+      ])
+      && (!('completed' in request.resource.data) || request.resource.data.completed is bool);
     }
 
     match /bookings/{bookingId} {
