@@ -185,7 +185,7 @@
           </div>
           <div class="field">
             <label for="phone">رقم التليفون</label>
-            <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required>
+            <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" minlength="11" pattern="[0-9]{11,}" title="أدخل ١١ رقمًا على الأقل." required>
           </div>
           <div class="field">
             <label for="date">تاريخ الخدمة</label>
@@ -263,8 +263,17 @@
     const count = document.querySelector("#booking-count");
     const emptyState = document.querySelector("#empty-state");
     const cancelEdit = document.querySelector("#cancel-edit");
+    const phoneInput = document.querySelector("#phone");
     let bookings = loadBookings();
     let editingId = null;
+
+    phoneInput.addEventListener("input", () => {
+      const digitsOnly = phoneInput.value
+        .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+        .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+        .replace(/[^0-9]/g, "");
+      if (phoneInput.value !== digitsOnly) phoneInput.value = digitsOnly;
+    });
 
     function loadBookings() {
       try {
