@@ -129,6 +129,7 @@
     .section-heading h2 { margin: 0; }
     .count { color: var(--muted); font-size: .92rem; white-space: nowrap; }
     .search { margin-bottom: 14px; }
+    #connection-status { margin: 0 0 14px; }
 
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; text-align: right; }
@@ -181,11 +182,11 @@
         <div class="fields">
           <div class="field">
             <label for="church">اسم الكنيسة</label>
-            <input id="church" name="church" type="text" autocomplete="organization" required>
+            <input id="church" name="church" type="text" autocomplete="organization" maxlength="200" required>
           </div>
           <div class="field">
             <label for="phone">رقم التليفون</label>
-            <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" minlength="11" pattern="[0-9]{11,}" title="أدخل ١١ رقمًا على الأقل." required>
+            <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" minlength="11" maxlength="32" pattern="[0-9]{11,32}" title="أدخل ١١ رقمًا على الأقل." required>
           </div>
           <div class="field">
             <label for="date">تاريخ الخدمة</label>
@@ -197,7 +198,7 @@
           </div>
           <div class="field">
             <label for="booked-by">اسم اللي حجز</label>
-            <input id="booked-by" name="bookedBy" type="text" autocomplete="name" required>
+            <input id="booked-by" name="bookedBy" type="text" autocomplete="name" maxlength="200" required>
           </div>
         </div>
 
@@ -229,6 +230,7 @@
         <h2 id="bookings-title">الحجوزات المسجلة</h2>
         <span id="booking-count" class="count"></span>
       </div>
+      <p id="connection-status" class="notice" role="status" aria-live="polite">جارٍ الاتصال...</p>
       <label for="search" class="field">
         <span>بحث باسم الكنيسة أو الحاجز أو رقم التليفون</span>
         <input id="search" class="search" type="search" placeholder="اكتب للبحث...">
@@ -253,191 +255,6 @@
     </section>
   </main>
 
-  <script>
-    const STORAGE_KEY = "church-service-bookings";
-    const form = document.querySelector("#booking-form");
-    const formTitle = document.querySelector("#form-title");
-    const notice = document.querySelector("#form-notice");
-    const list = document.querySelector("#booking-list");
-    const search = document.querySelector("#search");
-    const count = document.querySelector("#booking-count");
-    const emptyState = document.querySelector("#empty-state");
-    const cancelEdit = document.querySelector("#cancel-edit");
-    const phoneInput = document.querySelector("#phone");
-    let bookings = loadBookings();
-    let editingId = null;
-
-    phoneInput.addEventListener("input", () => {
-      const digitsOnly = phoneInput.value
-        .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-        .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
-        .replace(/[^0-9]/g, "");
-      if (phoneInput.value !== digitsOnly) phoneInput.value = digitsOnly;
-    });
-
-    function loadBookings() {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        const parsed = saved ? JSON.parse(saved) : [];
-        if (!Array.isArray(parsed)) {
-          showNotice("تعذر قراءة الحجوزات المحفوظة بصيغة صحيحة.", true);
-          return [];
-        }
-        return parsed.map((booking) => ({
-          ...booking,
-          ages: Array.isArray(booking.ages)
-            ? booking.ages.map((age) => ({
-                "ابتدائي ١": "أولى ابتدائي",
-                "ابتدائي ٢": "ثانية ابتدائي"
-              }[age] || age))
-            : []
-        }));
-      } catch {
-        showNotice("تعذر قراءة الحجوزات المحفوظة من هذا المتصفح.", true);
-        return [];
-      }
-    }
-
-    function saveBookings() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
-        return true;
-      } catch {
-        showNotice("تعذر حفظ البيانات في هذا المتصفح. تأكد من تفعيل مساحة التخزين.", true);
-        return false;
-      }
-    }
-
-    function showNotice(message, isError = false) {
-      notice.textContent = message;
-      notice.classList.toggle("error", isError);
-    }
-
-    function createCell(value) {
-      const cell = document.createElement("td");
-      cell.textContent = value || "—";
-      return cell;
-    }
-
-    function renderBookings() {
-      const query = search.value.trim().toLocaleLowerCase("ar");
-      const filtered = bookings.filter((booking) =>
-        [booking.church, booking.phone, booking.bookedBy]
-          .some((value) => value.toLocaleLowerCase("ar").includes(query))
-      );
-      list.replaceChildren();
-      count.textContent = `${bookings.length} ${bookings.length === 1 ? "حجز" : "حجوزات"}`;
-      emptyState.hidden = filtered.length !== 0;
-      emptyState.textContent = bookings.length === 0
-        ? "لا توجد حجوزات مسجلة حتى الآن."
-        : "لا توجد نتائج مطابقة للبحث.";
-
-      for (const booking of filtered) {
-        const row = document.createElement("tr");
-        row.append(
-          createCell(booking.church),
-          createCell(booking.phone),
-          createCell(booking.date),
-          createCell(booking.time),
-          createCell(booking.bookedBy),
-          createCell(booking.ages.join("، "))
-        );
-
-        const actions = document.createElement("td");
-        const edit = document.createElement("button");
-        edit.type = "button";
-        edit.className = "row-action";
-        edit.textContent = "تعديل";
-        edit.setAttribute("aria-label", `تعديل حجز ${booking.church}`);
-        edit.addEventListener("click", () => startEditing(booking));
-
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "row-action delete";
-        remove.textContent = "حذف";
-        remove.setAttribute("aria-label", `حذف حجز ${booking.church}`);
-        remove.addEventListener("click", () => deleteBooking(booking.id));
-        actions.append(edit, remove);
-        row.append(actions);
-        list.append(row);
-      }
-    }
-
-    function resetForm() {
-      form.reset();
-      editingId = null;
-      formTitle.textContent = "إضافة حجز جديد";
-      form.querySelector('button[type="submit"]').textContent = "حفظ الحجز";
-      cancelEdit.hidden = true;
-      showNotice("");
-    }
-
-    function startEditing(booking) {
-      editingId = booking.id;
-      form.elements.church.value = booking.church;
-      form.elements.phone.value = booking.phone;
-      form.elements.date.value = booking.date;
-      form.elements.time.value = booking.time;
-      form.elements.bookedBy.value = booking.bookedBy;
-      form.querySelectorAll('input[name="ages"]').forEach((input) => {
-        input.checked = booking.ages.includes(input.value);
-      });
-      formTitle.textContent = "تعديل الحجز";
-      form.querySelector('button[type="submit"]').textContent = "حفظ التعديلات";
-      cancelEdit.hidden = false;
-      showNotice("");
-      form.elements.church.focus();
-    }
-
-    function deleteBooking(id) {
-      const booking = bookings.find((item) => item.id === id);
-      if (!booking || !window.confirm(`هل تريد حذف حجز ${booking.church}؟`)) return;
-      const previous = bookings;
-      bookings = bookings.filter((item) => item.id !== id);
-      if (!saveBookings()) {
-        bookings = previous;
-        return;
-      }
-      if (editingId === id) resetForm();
-      renderBookings();
-    }
-
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const data = new FormData(form);
-      const ages = data.getAll("ages");
-      if (ages.length === 0) {
-        showNotice("اختر مرحلة عمرية واحدة على الأقل.", true);
-        form.querySelector('input[name="ages"]').focus();
-        return;
-      }
-
-      const booking = {
-        id: editingId || (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`),
-        church: data.get("church").trim(),
-        phone: data.get("phone").trim(),
-        date: data.get("date"),
-        time: data.get("time"),
-        bookedBy: data.get("bookedBy").trim(),
-        ages
-      };
-      const wasEditing = editingId !== null;
-      const previous = bookings;
-      bookings = editingId
-        ? bookings.map((item) => item.id === editingId ? booking : item)
-        : [booking, ...bookings];
-      if (!saveBookings()) {
-        bookings = previous;
-        return;
-      }
-      resetForm();
-      showNotice(wasEditing ? "تم تحديث الحجز بنجاح." : "تم حفظ الحجز بنجاح.");
-      renderBookings();
-    });
-
-    cancelEdit.addEventListener("click", resetForm);
-    search.addEventListener("input", renderBookings);
-    renderBookings();
-  </script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
