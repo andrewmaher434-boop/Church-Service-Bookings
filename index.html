@@ -138,13 +138,23 @@
     td:first-child { min-width: 150px; font-weight: 700; }
     td:last-child { min-width: 125px; white-space: nowrap; }
     .row-action {
-      border: 0;
-      background: none;
+      border: 1px solid #cddbd1;
+      border-radius: 7px;
+      background: #f2f7f4;
       color: var(--green-dark);
       cursor: pointer;
-      padding: 5px;
+      padding: 6px 10px;
+      margin-left: 5px;
+      font-weight: 700;
+      font-size: .85rem;
     }
-    .row-action.delete { color: var(--danger); }
+    .row-action:hover { background: #e7f0ea; }
+    .row-action.delete {
+      color: var(--danger);
+      border-color: #e8cccc;
+      background: #fff7f7;
+    }
+    .row-action.delete:hover { background: #fbeaea; }
     .empty { color: var(--muted); text-align: center; padding: 28px 8px; }
     .notice { min-height: 1.5em; margin: 12px 0 0; color: var(--green-dark); }
     .notice.error { color: var(--danger); }
