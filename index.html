@@ -196,8 +196,13 @@
           <div class="ages">
             <label class="age-option"><input type="checkbox" name="ages" value="كيجي"> كيجي</label>
             <label class="age-option"><input type="checkbox" name="ages" value="حضانة"> حضانة</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="ابتدائي ١"> ابتدائي ١</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="ابتدائي ٢"> ابتدائي ٢</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="أولى ابتدائي"> أولى ابتدائي</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="ثانية ابتدائي"> ثانية ابتدائي</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="ثالثة ابتدائي"> ثالثة ابتدائي</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="رابعة ابتدائي"> رابعة ابتدائي</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="ندوات خامسة وسادسة أولاد"> ندوات خامسة وسادسة أولاد</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="خامسة وسادسة بنات"> خامسة وسادسة بنات</label>
+            <label class="age-option"><input type="checkbox" name="ages" value="ندوة أهالي"> ندوة أهالي</label>
           </div>
         </fieldset>
 
@@ -259,7 +264,15 @@
           showNotice("تعذر قراءة الحجوزات المحفوظة بصيغة صحيحة.", true);
           return [];
         }
-        return parsed;
+        return parsed.map((booking) => ({
+          ...booking,
+          ages: Array.isArray(booking.ages)
+            ? booking.ages.map((age) => ({
+                "ابتدائي ١": "أولى ابتدائي",
+                "ابتدائي ٢": "ثانية ابتدائي"
+              }[age] || age))
+            : []
+        }));
       } catch {
         showNotice("تعذر قراءة الحجوزات المحفوظة من هذا المتصفح.", true);
         return [];
