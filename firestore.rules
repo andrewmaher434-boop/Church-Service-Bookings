@@ -1,52 +1,55 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
       return request.auth != null;
     }
 
+    function isAdmin() {
+      return signedIn() && request.auth.token.role == 'admin';
+    }
+
     function validBooking(bookingId) {
       return request.resource.data.keys().hasAll([
-          'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt'
-        ])
-        && request.resource.data.id == bookingId
-        && request.resource.data.church is string
-        && request.resource.data.church.size() > 0
-        && request.resource.data.church.size() <= 200
-        && request.resource.data.phone is string
-        && request.resource.data.phone.matches('^[0-9]{11,32}$')
-        && request.resource.data.date is string
-        && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && request.resource.data.time is string
-        && request.resource.data.time.matches('^[0-9]{2}:[0-9]{2}$')
-        && request.resource.data.bookedBy is string
-        && request.resource.data.bookedBy.size() > 0
-        && request.resource.data.bookedBy.size() <= 200
-        && request.resource.data.ages is list
-        && request.resource.data.ages.size() > 0
-        && request.resource.data.ages.size() <= 9
-        && request.resource.data.ages.hasOnly([
-          'كيجي',
-          'حضانة',
-          'أولى ابتدائي',
-          'ثانية ابتدائي',
-          'ثالثة ابتدائي',
-          'رابعة ابتدائي',
-          'ندوات خامسة وسادسة أولاد',
-          'خامسة وسادسة بنات',
-          'ندوة أهالي'
-        ])
-        && request.resource.data.createdAt is timestamp;
+        'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt'
+      ])
+      && request.resource.data.keys().hasOnly([
+        'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt'
+      ])
+      && request.resource.data.id == bookingId
+      && request.resource.data.church is string
+      && request.resource.data.church.size() > 0
+      && request.resource.data.church.size() <= 200
+      && request.resource.data.phone is string
+      && request.resource.data.phone.matches('^[0-9]{11,32}$')
+      && request.resource.data.date is string
+      && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      && request.resource.data.time is string
+      && request.resource.data.time.matches('^[0-9]{2}:[0-9]{2}$')
+      && request.resource.data.bookedBy is string
+      && request.resource.data.bookedBy.size() > 0
+      && request.resource.data.bookedBy.size() <= 200
+      && request.resource.data.ages is list
+      && request.resource.data.ages.size() > 0
+      && request.resource.data.ages.size() <= 9
+      && request.resource.data.ages.hasOnly([
+        'حضانة',
+        'كيجي',
+        'أولى ابتدائي',
+        'ثانية ابتدائي',
+        'ثالثة ابتدائي',
+        'رابعة ابتدائي',
+        'خامسة وسادسة أولاد',
+        'خامسة وسادسة بنات',
+        'ندوة أهالي'
+      ])
+      && request.resource.data.createdAt is timestamp;
     }
 
     match /bookings/{bookingId} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && validBooking(bookingId);
-      allow delete: if signedIn();
+      allow create, update: if isAdmin() && validBooking(bookingId);
+      allow delete: if isAdmin();
     }
   }
 }
