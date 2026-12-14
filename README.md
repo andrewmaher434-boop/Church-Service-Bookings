@@ -5,11 +5,12 @@
 ## التشغيل
 
 تحتاج الصفحة إلى اتصال بالإنترنت، وتُزامَن الحجوزات عبر Firebase Cloud Firestore بين جميع زوار التطبيق. شغّلها من استضافة ويب عبر HTTP/HTTPS؛ فتح `index.html` مباشرةً قد يمنع تحميل وحدات Firebase.
+تبدأ الصفحة من `index.html` لتسجيل الدخول، ثم تنتقل الجلسة الناجحة إلى `bookings.html` لإدخال البيانات. عند نشر التطبيق، انشر الملفين مع `app.js` و`login.js` و`firebase-config.js` و`styles.css`.
 
 ## إعداد Firebase
 
 1. في مشروع Firebase `church-service-bookings`، أنشئ قاعدة بيانات Cloud Firestore.
-2. من **Authentication → Sign-in method** فعّل **Anonymous**.
+2. من **Authentication → Sign-in method** فعّل **Email/Password**.
 3. ثبّت Firebase CLI وسجّل الدخول، ثم من مجلد المشروع انشر قواعد Firestore:
 
    ```sh

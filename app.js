@@ -1,11 +1,5 @@
-const firebaseConfig = {
-  apiKey: "AIzaSyD_WEK1H3Chm9SkCumA4FTm36Xeb6FKO1Y",
-  authDomain: "church-service-bookings.firebaseapp.com",
-  projectId: "church-service-bookings",
-  storageBucket: "church-service-bookings.firebasestorage.app",
-  messagingSenderId: "916524874616",
-  appId: "1:916524874616:web:3edecfc13a30f087d3668d"
-};
+import { firebaseConfig } from "./firebase-config.js";
+
 const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
 const AGE_OPTIONS = [
@@ -19,12 +13,9 @@ const AGE_OPTIONS = [
   "خامسة وسادسة بنات",
   "ندوة أهالي"
 ];
-const loginScreen = document.querySelector("#login-screen");
-const loginForm = document.querySelector("#login-form");
-const loginEmail = document.querySelector("#login-email");
-const loginPassword = document.querySelector("#login-password");
-const loginNotice = document.querySelector("#login-notice");
 const appContent = document.querySelector("#app-content");
+const authStatus = document.querySelector("#auth-status");
+const authNotice = document.querySelector("#auth-notice");
 const lockButton = document.querySelector("#lock-button");
 const form = document.querySelector("#booking-form");
 const formTitle = document.querySelector("#form-title");
@@ -39,7 +30,6 @@ const phoneInput = document.querySelector("#phone");
 let auth;
 let db;
 let isUnlocked = false;
-let firebaseInitialized = false;
 let unsubscribeBookings = null;
 let bookings = [];
 let editingId = null;
@@ -47,7 +37,7 @@ let isReady = false;
 let syncingUid = null;
 let firebaseModules;
 
-function showLogin() {
+function returnToLogin() {
   isUnlocked = false;
   unsubscribeBookings?.();
   unsubscribeBookings = null;
@@ -58,17 +48,7 @@ function showLogin() {
   count.textContent = "";
   resetForm();
   search.value = "";
-  loginPassword.value = "";
-  loginNotice.textContent = "";
-  loginScreen.hidden = false;
-  appContent.hidden = true;
-  loginEmail.focus();
-}
-
-function showApp() {
-  isUnlocked = true;
-  loginScreen.hidden = true;
-  appContent.hidden = false;
+  window.location.replace("index.html");
 }
 
 phoneInput.addEventListener("input", () => {
@@ -262,20 +242,21 @@ function watchBookings() {
 
 async function handleAuthState(user) {
   if (!user) {
-    showLogin();
+    returnToLogin();
     return;
   }
   if (!user.email) {
-    showLogin();
     try {
       await firebaseModules.signOut(auth);
     } catch (error) {
-      loginNotice.textContent = `تعذر إنهاء جلسة الدخول القديمة: ${error.message}`;
+      authNotice.textContent = `تعذر إنهاء جلسة الدخول القديمة: ${error.message}`;
     }
+    returnToLogin();
     return;
   }
-  showApp();
-  loginPassword.value = "";
+  isUnlocked = true;
+  authStatus.hidden = true;
+  appContent.hidden = false;
   if (syncingUid === user.uid) return;
   syncingUid = user.uid;
   showConnectionStatus("جارٍ تجهيز الحجوزات المشتركة...");
@@ -287,25 +268,6 @@ async function handleAuthState(user) {
   if (!isUnlocked) return;
   watchBookings();
 }
-
-loginForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!firebaseInitialized) {
-    loginNotice.textContent = "خدمة تسجيل الدخول غير متاحة حاليًا. حدّث الصفحة وحاول مرة أخرى.";
-    return;
-  }
-  loginNotice.textContent = "جارٍ تسجيل الدخول...";
-  try {
-    await firebaseModules.signInWithEmailAndPassword(
-      auth,
-      loginEmail.value.trim(),
-      loginPassword.value
-    );
-  } catch (error) {
-    loginNotice.textContent = `تعذر تسجيل الدخول: ${error.message}`;
-    loginPassword.select();
-  }
-});
 
 lockButton.addEventListener("click", async () => {
   try {
@@ -357,7 +319,6 @@ form.addEventListener("submit", async (event) => {
 cancelEdit.addEventListener("click", resetForm);
 search.addEventListener("input", renderBookings);
 
-showLogin();
 async function initializeFirebase() {
   try {
     const [appModule, authModule, firestoreModule] = await Promise.all([
@@ -369,10 +330,9 @@ async function initializeFirebase() {
     const app = firebaseModules.initializeApp(firebaseConfig);
     auth = firebaseModules.getAuth(app);
     db = firebaseModules.getFirestore(app);
-    firebaseInitialized = true;
     firebaseModules.onAuthStateChanged(auth, handleAuthState);
   } catch (error) {
-    loginNotice.textContent = `تعذر تحميل خدمة تسجيل الدخول: ${error.message}`;
+    authNotice.textContent = `تعذر تحميل خدمة تسجيل الدخول: ${error.message}`;
   }
 }
 
