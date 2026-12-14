@@ -1,22 +1,3 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
-import {
-  getAuth,
-  onAuthStateChanged,
-  signInAnonymously
-} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getFirestore,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  writeBatch
-} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-
 const firebaseConfig = {
   apiKey: "AIzaSyD_WEK1H3Chm9SkCumA4FTm36Xeb6FKO1Y",
   authDomain: "church-service-bookings.firebaseapp.com",
@@ -27,6 +8,8 @@ const firebaseConfig = {
 };
 const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
+const ACCESS_KEY = "church-service-bookings-access";
+const ACCESS_CODE = "2026";
 const AGE_OPTIONS = [
   "كيجي",
   "حضانة",
@@ -38,9 +21,12 @@ const AGE_OPTIONS = [
   "خامسة وسادسة بنات",
   "ندوة أهالي"
 ];
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+const loginScreen = document.querySelector("#login-screen");
+const loginForm = document.querySelector("#login-form");
+const loginInput = document.querySelector("#access-code");
+const loginNotice = document.querySelector("#login-notice");
+const appContent = document.querySelector("#app-content");
+const lockButton = document.querySelector("#lock-button");
 const form = document.querySelector("#booking-form");
 const formTitle = document.querySelector("#form-title");
 const notice = document.querySelector("#form-notice");
@@ -51,11 +37,65 @@ const count = document.querySelector("#booking-count");
 const emptyState = document.querySelector("#empty-state");
 const cancelEdit = document.querySelector("#cancel-edit");
 const phoneInput = document.querySelector("#phone");
+let auth;
+let db;
+let isUnlocked = false;
+let firebaseInitialized = false;
+let unsubscribeBookings = null;
 let bookings = [];
 let editingId = null;
 let isReady = false;
 let syncingUid = null;
 let signingIn = false;
+let firebaseModules;
+
+function showLogin() {
+  isUnlocked = false;
+  unsubscribeBookings?.();
+  unsubscribeBookings = null;
+  syncingUid = null;
+  isReady = false;
+  bookings = [];
+  list.replaceChildren();
+  count.textContent = "";
+  resetForm();
+  search.value = "";
+  loginInput.value = "";
+  loginNotice.textContent = "";
+  loginScreen.hidden = false;
+  appContent.hidden = true;
+  localStorage.removeItem(ACCESS_KEY);
+  loginInput.focus();
+}
+
+async function showApp() {
+  isUnlocked = true;
+  localStorage.setItem(ACCESS_KEY, "true");
+  loginScreen.hidden = true;
+  appContent.hidden = false;
+  if (!firebaseInitialized) {
+    try {
+      if (!firebaseModules) {
+        const [appModule, authModule, firestoreModule] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js"),
+          import("https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js")
+        ]);
+        firebaseModules = { ...appModule, ...authModule, ...firestoreModule };
+      }
+      if (!isUnlocked) return;
+      const app = firebaseModules.initializeApp(firebaseConfig);
+      auth = firebaseModules.getAuth(app);
+      db = firebaseModules.getFirestore(app);
+      firebaseInitialized = true;
+      firebaseModules.onAuthStateChanged(auth, handleAuthState);
+    } catch (error) {
+      if (isUnlocked) showConnectionStatus(`تعذر تحميل مكتبات قاعدة البيانات: ${error.message}`, true);
+    }
+  } else if (auth.currentUser) {
+    handleAuthState(auth.currentUser);
+  }
+}
 
 phoneInput.addEventListener("input", () => {
   const digitsOnly = phoneInput.value
@@ -158,7 +198,7 @@ async function deleteBooking(id) {
   const booking = bookings.find((item) => item.id === id);
   if (!isReady || !booking || !window.confirm(`هل تريد حذف حجز ${booking.church}؟`)) return;
   try {
-    await deleteDoc(doc(db, "bookings", id));
+    await firebaseModules.deleteDoc(firebaseModules.doc(db, "bookings", id));
     if (editingId === id) resetForm();
   } catch (error) {
     showNotice(`تعذر حذف الحجز: ${error.message}`, true);
@@ -171,7 +211,7 @@ function normalizeLegacyBooking(booking) {
   }
   const id = typeof booking.id === "string" && booking.id
     ? booking.id
-    : doc(collection(db, "bookings")).id;
+    : firebaseModules.doc(firebaseModules.collection(db, "bookings")).id;
   if (id.length > 128 || id.includes("/")) {
     throw new Error("يوجد حجز محلي بمعرّف غير صالح.");
   }
@@ -209,11 +249,11 @@ async function migrateLocalBookings() {
   }
   const legacyBookings = parsed.map(normalizeLegacyBooking);
   for (let offset = 0; offset < legacyBookings.length; offset += 500) {
-    const batch = writeBatch(db);
+    const batch = firebaseModules.writeBatch(db);
     for (const booking of legacyBookings.slice(offset, offset + 500)) {
-      batch.set(doc(db, "bookings", booking.id), {
+      batch.set(firebaseModules.doc(db, "bookings", booking.id), {
         ...booking,
-        createdAt: serverTimestamp()
+        createdAt: firebaseModules.serverTimestamp()
       });
     }
     await batch.commit();
@@ -223,8 +263,14 @@ async function migrateLocalBookings() {
 }
 
 function watchBookings() {
-  const bookingsQuery = query(collection(db, "bookings"), orderBy("createdAt", "desc"));
-  onSnapshot(bookingsQuery, (snapshot) => {
+  if (!isUnlocked) return;
+  const bookingsQuery = firebaseModules.query(
+    firebaseModules.collection(db, "bookings"),
+    firebaseModules.orderBy("createdAt", "desc")
+  );
+  unsubscribeBookings?.();
+  unsubscribeBookings = firebaseModules.onSnapshot(bookingsQuery, (snapshot) => {
+    if (!isUnlocked) return;
     bookings = snapshot.docs.map((bookingDoc) => ({
       ...bookingDoc.data(),
       id: bookingDoc.id
@@ -233,34 +279,50 @@ function watchBookings() {
     showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.");
     renderBookings();
   }, (error) => {
+    if (!isUnlocked) return;
     isReady = false;
     showConnectionStatus(`تعذر تحميل الحجوزات: ${error.message}`, true);
     renderBookings();
   });
 }
 
-onAuthStateChanged(auth, async (user) => {
+async function handleAuthState(user) {
+  if (!isUnlocked) return;
   if (!user) {
     if (signingIn) return;
     signingIn = true;
     try {
-      await signInAnonymously(auth);
+      await firebaseModules.signInAnonymously(auth);
     } catch (error) {
       signingIn = false;
-      showConnectionStatus(`تعذر تسجيل الدخول إلى قاعدة البيانات: ${error.message}`, true);
+      if (isUnlocked) showConnectionStatus(`تعذر تسجيل الدخول إلى قاعدة البيانات: ${error.message}`, true);
     }
     return;
   }
+  signingIn = false;
   if (syncingUid === user.uid) return;
   syncingUid = user.uid;
   showConnectionStatus("جارٍ تجهيز الحجوزات المشتركة...");
   try {
     await migrateLocalBookings();
   } catch (error) {
-    showNotice(`تعذر نقل الحجوزات المحفوظة سابقًا: ${error.message}`, true);
+    if (isUnlocked) showNotice(`تعذر نقل الحجوزات المحفوظة سابقًا: ${error.message}`, true);
   }
+  if (!isUnlocked) return;
   watchBookings();
+}
+
+loginForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (loginInput.value.trim() !== ACCESS_CODE) {
+    loginNotice.textContent = "الرمز السري غير صحيح.";
+    loginInput.select();
+    return;
+  }
+  showApp();
 });
+
+lockButton.addEventListener("click", showLogin);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -282,18 +344,18 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   const booking = {
-    id: editingId || doc(collection(db, "bookings")).id,
+    id: editingId || firebaseModules.doc(firebaseModules.collection(db, "bookings")).id,
     church: data.get("church").trim(),
     phone: data.get("phone").trim(),
     date: data.get("date"),
     time: data.get("time"),
     bookedBy: data.get("bookedBy").trim(),
     ages,
-    createdAt: existingBooking?.createdAt || serverTimestamp()
+    createdAt: existingBooking?.createdAt || firebaseModules.serverTimestamp()
   };
   const wasEditing = editingId !== null;
   try {
-    await setDoc(doc(db, "bookings", booking.id), booking);
+    await firebaseModules.setDoc(firebaseModules.doc(db, "bookings", booking.id), booking);
     resetForm();
     showNotice(wasEditing ? "تم تحديث الحجز بنجاح." : "تم حفظ الحجز بنجاح.");
   } catch (error) {
@@ -303,4 +365,9 @@ form.addEventListener("submit", async (event) => {
 
 cancelEdit.addEventListener("click", resetForm);
 search.addEventListener("input", renderBookings);
-renderBookings();
+
+if (localStorage.getItem(ACCESS_KEY) === "true") {
+  showApp();
+} else {
+  showLogin();
+}
