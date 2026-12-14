@@ -188,11 +188,15 @@
     <section class="panel login-panel" aria-labelledby="login-title">
       <div class="eyebrow">إدارة الخدمة</div>
       <h1 id="login-title">دخول الخدام</h1>
-      <p class="subtitle">أدخل الرمز السري لعرض الحجوزات.</p>
+      <p class="subtitle">سجّل الدخول بالبريد الإلكتروني وكلمة المرور.</p>
       <form id="login-form">
         <div class="field">
-          <label for="access-code">الرمز السري</label>
-          <input id="access-code" name="accessCode" type="password" inputmode="numeric" autocomplete="current-password" required>
+          <label for="login-email">البريد الإلكتروني</label>
+          <input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+        </div>
+        <div class="field">
+          <label for="login-password">كلمة المرور</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
         </div>
         <p id="login-notice" class="notice error" role="alert" aria-live="polite"></p>
         <div class="actions">

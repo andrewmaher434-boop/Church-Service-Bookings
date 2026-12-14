@@ -8,8 +8,6 @@ const firebaseConfig = {
 };
 const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
-const ACCESS_KEY = "church-service-bookings-access";
-const ACCESS_CODE = "2026";
 const AGE_OPTIONS = [
   "كيجي",
   "حضانة",
@@ -23,7 +21,8 @@ const AGE_OPTIONS = [
 ];
 const loginScreen = document.querySelector("#login-screen");
 const loginForm = document.querySelector("#login-form");
-const loginInput = document.querySelector("#access-code");
+const loginEmail = document.querySelector("#login-email");
+const loginPassword = document.querySelector("#login-password");
 const loginNotice = document.querySelector("#login-notice");
 const appContent = document.querySelector("#app-content");
 const lockButton = document.querySelector("#lock-button");
@@ -46,7 +45,6 @@ let bookings = [];
 let editingId = null;
 let isReady = false;
 let syncingUid = null;
-let signingIn = false;
 let firebaseModules;
 
 function showLogin() {
@@ -60,41 +58,17 @@ function showLogin() {
   count.textContent = "";
   resetForm();
   search.value = "";
-  loginInput.value = "";
+  loginPassword.value = "";
   loginNotice.textContent = "";
   loginScreen.hidden = false;
   appContent.hidden = true;
-  localStorage.removeItem(ACCESS_KEY);
-  loginInput.focus();
+  loginEmail.focus();
 }
 
-async function showApp() {
+function showApp() {
   isUnlocked = true;
-  localStorage.setItem(ACCESS_KEY, "true");
   loginScreen.hidden = true;
   appContent.hidden = false;
-  if (!firebaseInitialized) {
-    try {
-      if (!firebaseModules) {
-        const [appModule, authModule, firestoreModule] = await Promise.all([
-          import("https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js"),
-          import("https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js"),
-          import("https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js")
-        ]);
-        firebaseModules = { ...appModule, ...authModule, ...firestoreModule };
-      }
-      if (!isUnlocked) return;
-      const app = firebaseModules.initializeApp(firebaseConfig);
-      auth = firebaseModules.getAuth(app);
-      db = firebaseModules.getFirestore(app);
-      firebaseInitialized = true;
-      firebaseModules.onAuthStateChanged(auth, handleAuthState);
-    } catch (error) {
-      if (isUnlocked) showConnectionStatus(`تعذر تحميل مكتبات قاعدة البيانات: ${error.message}`, true);
-    }
-  } else if (auth.currentUser) {
-    handleAuthState(auth.currentUser);
-  }
 }
 
 phoneInput.addEventListener("input", () => {
@@ -287,19 +261,21 @@ function watchBookings() {
 }
 
 async function handleAuthState(user) {
-  if (!isUnlocked) return;
   if (!user) {
-    if (signingIn) return;
-    signingIn = true;
+    showLogin();
+    return;
+  }
+  if (!user.email) {
+    showLogin();
     try {
-      await firebaseModules.signInAnonymously(auth);
+      await firebaseModules.signOut(auth);
     } catch (error) {
-      signingIn = false;
-      if (isUnlocked) showConnectionStatus(`تعذر تسجيل الدخول إلى قاعدة البيانات: ${error.message}`, true);
+      loginNotice.textContent = `تعذر إنهاء جلسة الدخول القديمة: ${error.message}`;
     }
     return;
   }
-  signingIn = false;
+  showApp();
+  loginPassword.value = "";
   if (syncingUid === user.uid) return;
   syncingUid = user.uid;
   showConnectionStatus("جارٍ تجهيز الحجوزات المشتركة...");
@@ -312,17 +288,32 @@ async function handleAuthState(user) {
   watchBookings();
 }
 
-loginForm.addEventListener("submit", (event) => {
+loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (loginInput.value.trim() !== ACCESS_CODE) {
-    loginNotice.textContent = "الرمز السري غير صحيح.";
-    loginInput.select();
+  if (!firebaseInitialized) {
+    loginNotice.textContent = "خدمة تسجيل الدخول غير متاحة حاليًا. حدّث الصفحة وحاول مرة أخرى.";
     return;
   }
-  showApp();
+  loginNotice.textContent = "جارٍ تسجيل الدخول...";
+  try {
+    await firebaseModules.signInWithEmailAndPassword(
+      auth,
+      loginEmail.value.trim(),
+      loginPassword.value
+    );
+  } catch (error) {
+    loginNotice.textContent = `تعذر تسجيل الدخول: ${error.message}`;
+    loginPassword.select();
+  }
 });
 
-lockButton.addEventListener("click", showLogin);
+lockButton.addEventListener("click", async () => {
+  try {
+    await firebaseModules.signOut(auth);
+  } catch (error) {
+    showConnectionStatus(`تعذر تسجيل الخروج: ${error.message}`, true);
+  }
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -366,8 +357,23 @@ form.addEventListener("submit", async (event) => {
 cancelEdit.addEventListener("click", resetForm);
 search.addEventListener("input", renderBookings);
 
-if (localStorage.getItem(ACCESS_KEY) === "true") {
-  showApp();
-} else {
-  showLogin();
+showLogin();
+async function initializeFirebase() {
+  try {
+    const [appModule, authModule, firestoreModule] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js"),
+      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js")
+    ]);
+    firebaseModules = { ...appModule, ...authModule, ...firestoreModule };
+    const app = firebaseModules.initializeApp(firebaseConfig);
+    auth = firebaseModules.getAuth(app);
+    db = firebaseModules.getFirestore(app);
+    firebaseInitialized = true;
+    firebaseModules.onAuthStateChanged(auth, handleAuthState);
+  } catch (error) {
+    loginNotice.textContent = `تعذر تحميل خدمة تسجيل الدخول: ${error.message}`;
+  }
 }
+
+initializeFirebase();
