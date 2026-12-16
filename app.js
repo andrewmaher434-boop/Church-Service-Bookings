@@ -82,7 +82,7 @@ let pendingConflictBooking = null;
 let pendingConflictWasEditing = false;
 let activeTab = "active";
 let isStatusMenuOpen = false;
-let pendingLocalUpdates = new Map();
+let pendingRenderTimer = null;
 
 function switchTab(nextTab) {
   activeTab = nextTab === "completed" ? "completed" : "active";
@@ -105,7 +105,6 @@ function returnToLogin() {
   syncingUid = null;
   isReady = false;
   bookings = [];
-  pendingLocalUpdates.clear();
   list.replaceChildren();
   completedList.replaceChildren();
   count.textContent = "";
@@ -288,6 +287,11 @@ function buildRow(booking) {
   });
   statusSelect.addEventListener("blur", () => {
     isStatusMenuOpen = false;
+    if (pendingRenderTimer) {
+      clearTimeout(pendingRenderTimer);
+      pendingRenderTimer = null;
+      renderBookings();
+    }
   });
   statusSelect.addEventListener("change", () => {
     isStatusMenuOpen = false;
@@ -381,7 +385,6 @@ function updateBookingStatus(booking, newStatus, selectEl) {
   const completed = newStatus === "تم";
   booking.status = newStatus;
   booking.completed = completed;
-  pendingLocalUpdates.set(booking.id, { status: newStatus, completed });
   renderBookings();
 
   if (completed) {
@@ -397,10 +400,7 @@ function updateBookingStatus(booking, newStatus, selectEl) {
     { ...toPublicBooking(booking) },
     { merge: true }
   );
-  batch.commit().then(() => {
-    pendingLocalUpdates.delete(booking.id);
-  }).catch((error) => {
-    pendingLocalUpdates.delete(booking.id);
+  batch.commit().catch((error) => {
     booking.status = prevStatus;
     booking.completed = prevStatus === "تم";
     renderBookings();
@@ -586,25 +586,25 @@ function watchBookings() {
     bookings = snapshot.docs.map((bookingDoc) => {
       const raw = bookingDoc.data();
       const prev = prevById.get(bookingDoc.id);
-      const pending = pendingLocalUpdates.get(bookingDoc.id);
-      const status = pending
-        ? pending.status
-        : STATUS_OPTIONS.includes(raw.status)
+      const status = STATUS_OPTIONS.includes(raw.status)
         ? raw.status
         : prev?.status || (raw.completed === true ? "تم" : "قيد التنفيذ");
-      const completed = pending ? pending.completed : raw.completed === true;
       const notes = typeof raw.notes === "string" ? raw.notes : (prev?.notes || "");
       return {
         ...raw,
         id: bookingDoc.id,
         status,
-        completed,
         notes
       };
     });
     isReady = true;
     showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.");
-    if (!isStatusMenuOpen) {
+    if (isStatusMenuOpen) {
+      pendingRenderTimer = setTimeout(() => {
+        pendingRenderTimer = null;
+        renderBookings();
+      }, 250);
+    } else {
       renderBookings();
     }
   }, (error) => {
