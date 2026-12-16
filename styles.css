@@ -242,13 +242,44 @@ select.search { cursor: pointer; }
 .postponed-row td { background: #fcf8ee; }
 .postponed-row td:first-child { color: var(--warn-ink); }
 
-.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-table { width: 100%; border-collapse: collapse; text-align: right; min-width: 780px; }
-th, td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--muted); font-size: .88rem; font-weight: 700; white-space: nowrap; }
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+table {
+  width: 100%;
+  min-width: 820px;
+  border-collapse: collapse;
+  text-align: right;
+}
+
+th, td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+th {
+  color: var(--muted);
+  font-size: .88rem;
+  font-weight: 700;
+  background: #f8faf9;
+  white-space: nowrap;
+}
+
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover td { background: #fafcfb; }
+tbody tr.completed-row:hover td { background: #e2f1e7; }
+tbody tr.postponed-row:hover td { background: #f9f3e3; }
+
 td { min-width: 96px; }
 td:first-child { min-width: 165px; font-weight: 700; }
-td:last-child { min-width: 125px; white-space: nowrap; }
+td:last-child { min-width: 135px; white-space: nowrap; }
+
 .row-action {
   border: 1px solid #cddbd1;
   border-radius: 7px;
@@ -277,15 +308,38 @@ td:last-child { min-width: 125px; white-space: nowrap; }
 }
 
 @media (max-width: 760px) {
-  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  table { display: table; width: 100%; min-width: 780px; border-collapse: collapse; }
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  table {
+    display: table;
+    width: 100%;
+    min-width: 820px;
+    border-collapse: collapse;
+  }
+
   thead { display: table-header-group; }
   tbody { display: table-row-group; }
   tr { display: table-row; }
-  th, td { display: table-cell; padding: 10px 8px; font-size: .88rem; vertical-align: middle; }
+
+  th, td {
+    display: table-cell;
+    padding: 10px 9px;
+    font-size: .86rem;
+    vertical-align: middle;
+  }
+
   td:last-child { white-space: nowrap; }
-  td::before, th::before { content: none !important; display: none !important; }
-  .status-select { min-width: 110px; }
+
+  td::before,
+  th::before {
+    content: none !important;
+    display: none !important;
+  }
+
+  .status-select { min-width: 112px; }
 }
 
 @media (max-width: 650px) {
