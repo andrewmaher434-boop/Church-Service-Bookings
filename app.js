@@ -81,6 +81,8 @@ let firebaseModules;
 let pendingConflictBooking = null;
 let pendingConflictWasEditing = false;
 let activeTab = "active";
+let isStatusMenuOpen = false;
+let pendingLocalUpdates = new Map();
 
 function switchTab(nextTab) {
   activeTab = nextTab === "completed" ? "completed" : "active";
@@ -103,6 +105,7 @@ function returnToLogin() {
   syncingUid = null;
   isReady = false;
   bookings = [];
+  pendingLocalUpdates.clear();
   list.replaceChildren();
   completedList.replaceChildren();
   count.textContent = "";
@@ -280,9 +283,16 @@ function buildRow(booking) {
     option.selected = optionValue === statusValue;
     statusSelect.append(option);
   }
-  statusSelect.addEventListener("change", () =>
-    updateBookingStatus(booking, statusSelect.value, statusSelect)
-  );
+  statusSelect.addEventListener("pointerdown", () => {
+    isStatusMenuOpen = true;
+  });
+  statusSelect.addEventListener("blur", () => {
+    isStatusMenuOpen = false;
+  });
+  statusSelect.addEventListener("change", () => {
+    isStatusMenuOpen = false;
+    updateBookingStatus(booking, statusSelect.value, statusSelect);
+  });
   statusCell.append(statusSelect);
 
   row.append(
@@ -361,37 +371,41 @@ function renderBookings() {
   }
 }
 
-async function updateBookingStatus(booking, newStatus, selectEl) {
+function updateBookingStatus(booking, newStatus, selectEl) {
   const prevStatus = normalizeStatus(booking);
-  if (!isReady || !STATUS_OPTIONS.includes(newStatus)) {
+  if (!isReady || !STATUS_OPTIONS.includes(newStatus) || newStatus === prevStatus) {
     selectEl.value = prevStatus;
     return;
   }
+
   const completed = newStatus === "تم";
-  selectEl.disabled = true;
-  try {
-    const batch = firebaseModules.writeBatch(db);
-    batch.update(firebaseModules.doc(db, "bookings", booking.id), { completed });
-    batch.set(
-      firebaseModules.doc(db, "publicBookings", booking.id),
-      { ...toPublicBooking({ ...booking, status: newStatus, completed }) },
-      { merge: true }
-    );
-    await batch.commit();
-    booking.status = newStatus;
-    booking.completed = completed;
-    renderBookings();
-    if (completed) {
-      showNotice(`تم نقل حجز ${booking.church} إلى «الخدمات المنفذة (تم)».`);
-    } else {
-      showNotice(`تم تحديث حالة حجز ${booking.church} إلى «${newStatus}».`);
-    }
-  } catch (error) {
-    selectEl.value = prevStatus;
-    showNotice(`تعذر تحديث حالة الخدمة: ${error.message}`, true);
-  } finally {
-    selectEl.disabled = false;
+  booking.status = newStatus;
+  booking.completed = completed;
+  pendingLocalUpdates.set(booking.id, { status: newStatus, completed });
+  renderBookings();
+
+  if (completed) {
+    showNotice(`تم نقل حجز ${booking.church} إلى «الخدمات المنفذة (تم)».`);
+  } else {
+    showNotice(`تم تحديث حالة حجز ${booking.church} إلى «${newStatus}».`);
   }
+
+  const batch = firebaseModules.writeBatch(db);
+  batch.update(firebaseModules.doc(db, "bookings", booking.id), { completed });
+  batch.set(
+    firebaseModules.doc(db, "publicBookings", booking.id),
+    { ...toPublicBooking(booking) },
+    { merge: true }
+  );
+  batch.commit().then(() => {
+    pendingLocalUpdates.delete(booking.id);
+  }).catch((error) => {
+    pendingLocalUpdates.delete(booking.id);
+    booking.status = prevStatus;
+    booking.completed = prevStatus === "تم";
+    renderBookings();
+    showNotice(`تعذر تحديث حالة الخدمة: ${error.message}`, true);
+  });
 }
 
 function resetForm() {
@@ -425,18 +439,23 @@ function startEditing(booking) {
   form.elements.church.focus();
 }
 
-async function deleteBooking(id) {
+function deleteBooking(id) {
   const booking = bookings.find((item) => item.id === id);
   if (!isReady || !booking || !window.confirm(`هل تريد حذف حجز ${booking.church}؟`)) return;
-  try {
-    const batch = firebaseModules.writeBatch(db);
-    batch.delete(firebaseModules.doc(db, "bookings", id));
-    batch.delete(firebaseModules.doc(db, "publicBookings", id));
-    await batch.commit();
-    if (editingId === id) resetForm();
-  } catch (error) {
+
+  const previousBookings = bookings;
+  bookings = bookings.filter((item) => item.id !== id);
+  if (editingId === id) resetForm();
+  renderBookings();
+
+  const batch = firebaseModules.writeBatch(db);
+  batch.delete(firebaseModules.doc(db, "bookings", id));
+  batch.delete(firebaseModules.doc(db, "publicBookings", id));
+  batch.commit().catch((error) => {
+    bookings = previousBookings;
+    renderBookings();
     showNotice(`تعذر حذف الحجز: ${error.message}`, true);
-  }
+  });
 }
 
 function toPublicBooking(booking) {
@@ -567,20 +586,27 @@ function watchBookings() {
     bookings = snapshot.docs.map((bookingDoc) => {
       const raw = bookingDoc.data();
       const prev = prevById.get(bookingDoc.id);
-      const status = STATUS_OPTIONS.includes(raw.status)
+      const pending = pendingLocalUpdates.get(bookingDoc.id);
+      const status = pending
+        ? pending.status
+        : STATUS_OPTIONS.includes(raw.status)
         ? raw.status
         : prev?.status || (raw.completed === true ? "تم" : "قيد التنفيذ");
+      const completed = pending ? pending.completed : raw.completed === true;
       const notes = typeof raw.notes === "string" ? raw.notes : (prev?.notes || "");
       return {
         ...raw,
         id: bookingDoc.id,
         status,
+        completed,
         notes
       };
     });
     isReady = true;
     showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.");
-    renderBookings();
+    if (!isStatusMenuOpen) {
+      renderBookings();
+    }
   }, (error) => {
     if (!isUnlocked) return;
     isReady = false;
@@ -686,8 +712,8 @@ function exportFilteredCsv() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-tabActive.addEventListener("click", () => switchTab("active"));
-tabCompleted.addEventListener("click", () => switchTab("completed"));
+tabActive.addEventListener("pointerdown", () => switchTab("active"));
+tabCompleted.addEventListener("pointerdown", () => switchTab("completed"));
 
 lockButton.addEventListener("click", async () => {
   try {
