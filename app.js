@@ -112,23 +112,6 @@ function normalizeStatus(booking) {
   return booking.completed === true ? "تم" : "قيد التنفيذ";
 }
 
-function getLocalTodayString() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function getTemporalState(booking) {
-  const status = normalizeStatus(booking);
-  if (status === "تم") return "done";
-  const today = getLocalTodayString();
-  if (!booking.date) return "upcoming";
-  if (booking.date < today) return "overdue";
-  return "upcoming";
-}
-
 function parseTimeToMinutes(timeStr) {
   if (typeof timeStr !== "string" || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
   const [hours, minutes] = timeStr.split(":").map(Number);
@@ -191,7 +174,7 @@ function getSortedBookings(items) {
   if (mode === "date-desc") {
     return copy.sort((a, b) =>
       (b.date || "").localeCompare(a.date || "") ||
-      (b.time || "").localeCompare(b.time || "") ||
+      (b.time || "").localeCompare(a.time || "") ||
       (a.church || "").localeCompare(b.church || "", "ar")
     );
   }
@@ -234,34 +217,24 @@ function renderBookings() {
 
   for (const booking of filtered) {
     const statusValue = normalizeStatus(booking);
-    const temporalState = getTemporalState(booking);
     const row = document.createElement("tr");
-    if (statusValue === "تم") row.classList.add("completed-row");
-    else if (statusValue === "مؤجل") row.classList.add("postponed-row");
-    else if (temporalState === "overdue") row.classList.add("overdue-row");
-    else row.classList.add("upcoming-row");
+    if (statusValue === "تم") {
+      row.classList.add("completed-row");
+    } else if (statusValue === "مؤجل") {
+      row.classList.add("postponed-row");
+    }
 
     const churchCell = createCell("");
     const churchDetails = document.createElement("span");
     churchDetails.textContent = booking.church || "—";
     churchCell.append(churchDetails);
 
-    const timeBadge = document.createElement("span");
-    timeBadge.className = "time-badge";
-    if (statusValue === "تم") {
-      timeBadge.classList.add("badge-done");
-      timeBadge.textContent = "تمت";
-    } else if (statusValue === "مؤجل") {
-      timeBadge.classList.add("badge-postponed");
-      timeBadge.textContent = "مؤجل";
-    } else if (temporalState === "overdue") {
-      timeBadge.classList.add("badge-overdue");
-      timeBadge.textContent = "متأخرة";
-    } else {
-      timeBadge.classList.add("badge-upcoming");
-      timeBadge.textContent = "قادمة";
+    if (statusValue === "تم" || statusValue === "مؤجل") {
+      const badge = document.createElement("span");
+      badge.className = `time-badge ${statusValue === "تم" ? "badge-done" : "badge-postponed"}`;
+      badge.textContent = statusValue === "تم" ? "تمت" : "مؤجل";
+      churchCell.append(badge);
     }
-    churchCell.append(timeBadge);
 
     const statusCell = createCell("");
     const statusSelect = document.createElement("select");
@@ -730,4 +703,8 @@ async function initializeFirebase() {
     db = firebaseModules.getFirestore(app);
     firebaseModules.onAuthStateChanged(auth, handleAuthState);
   } catch (error) {
-    authNotice.
+    authNotice.textContent = `تعذر تحميل خدمة تسجيل الدخول: ${error.message}`;
+  }
+}
+
+initializeFirebase();
