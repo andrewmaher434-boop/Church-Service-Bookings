@@ -14,6 +14,20 @@ const AGE_OPTIONS = [
   "خامسة وسادسة بنات",
   "ندوة أهالي"
 ];
+const PRIMARY_AGES = [
+  "أولى ابتدائي",
+  "ثانية ابتدائي",
+  "ثالثة ابتدائي",
+  "رابعة ابتدائي"
+];
+const SEMINAR_AGES = [
+  "ندوات خامسة وسادسة أولاد",
+  "خامسة وسادسة بنات",
+  "ندوة أهالي"
+];
+const STATUS_OPTIONS = ["قيد التنفيذ", "تم", "مؤجل"];
+const CONFLICT_WINDOW_MINUTES = 180;
+
 const appContent = document.querySelector("#app-content");
 const authStatus = document.querySelector("#auth-status");
 const authNotice = document.querySelector("#auth-notice");
@@ -25,10 +39,22 @@ const connectionStatus = document.querySelector("#connection-status");
 const list = document.querySelector("#booking-list");
 const search = document.querySelector("#search");
 const monthFilter = document.querySelector("#month-filter");
+const sortOrder = document.querySelector("#sort-order");
 const count = document.querySelector("#booking-count");
 const emptyState = document.querySelector("#empty-state");
 const cancelEdit = document.querySelector("#cancel-edit");
 const phoneInput = document.querySelector("#phone");
+const selectPrimaryBtn = document.querySelector("#select-primary");
+const selectSeminarsBtn = document.querySelector("#select-seminars");
+const clearAgesBtn = document.querySelector("#clear-ages");
+const conflictAlert = document.querySelector("#conflict-alert");
+const conflictMessage = document.querySelector("#conflict-message");
+const conflictList = document.querySelector("#conflict-list");
+const confirmConflictSaveBtn = document.querySelector("#confirm-conflict-save");
+const dismissConflictBtn = document.querySelector("#dismiss-conflict");
+const exportCsvBtn = document.querySelector("#export-csv");
+const printTableBtn = document.querySelector("#print-table");
+
 let auth;
 let db;
 let isUnlocked = false;
@@ -39,6 +65,8 @@ let editingId = null;
 let isReady = false;
 let syncingUid = null;
 let firebaseModules;
+let pendingConflictBooking = null;
+let pendingConflictWasEditing = false;
 
 function returnToLogin() {
   isUnlocked = false;
@@ -79,15 +107,118 @@ function createCell(value) {
   return cell;
 }
 
-function renderBookings() {
+function normalizeStatus(booking) {
+  if (STATUS_OPTIONS.includes(booking.status)) return booking.status;
+  return booking.completed === true ? "تم" : "قيد التنفيذ";
+}
+
+function getLocalTodayString() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getTemporalState(booking) {
+  const status = normalizeStatus(booking);
+  if (status === "تم") return "done";
+  const today = getLocalTodayString();
+  if (!booking.date) return "upcoming";
+  if (booking.date < today) return "overdue";
+  return "upcoming";
+}
+
+function parseTimeToMinutes(timeStr) {
+  if (typeof timeStr !== "string" || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
+  const [hours, minutes] = timeStr.split(":").map(Number);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+function findConflictingBookings(candidate) {
+  if (!candidate.date) return [];
+  const candidateMinutes = parseTimeToMinutes(candidate.time);
+  return bookings.filter((item) => {
+    if (item.id === candidate.id) return false;
+    if (normalizeStatus(item) === "مؤجل") return false;
+    if (item.date !== candidate.date) return false;
+    const itemMinutes = parseTimeToMinutes(item.time);
+    if (candidateMinutes === null || itemMinutes === null) return true;
+    return Math.abs(candidateMinutes - itemMinutes) <= CONFLICT_WINDOW_MINUTES;
+  });
+}
+
+function hideConflictAlert() {
+  conflictAlert.hidden = true;
+  conflictMessage.textContent = "";
+  conflictList.replaceChildren();
+  pendingConflictBooking = null;
+  pendingConflictWasEditing = false;
+}
+
+function showConflictAlert(conflicts, booking, wasEditing) {
+  pendingConflictBooking = booking;
+  pendingConflictWasEditing = wasEditing;
+  conflictMessage.textContent = `تنبيه: يوجد ${conflicts.length} حجز قريب في نفس التاريخ (${booking.date}). راجع المواعيد قبل الحفظ:`;
+  conflictList.replaceChildren();
+  for (const item of conflicts) {
+    const li = document.createElement("li");
+    li.textContent = `${item.church} — الساعة ${item.time || "غير محدد"} (${normalizeStatus(item)})`;
+    conflictList.append(li);
+  }
+  conflictAlert.hidden = false;
+  conflictAlert.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function setAgesSelection(values) {
+  const targetSet = new Set(values);
+  form.querySelectorAll('input[name="ages"]').forEach((input) => {
+    input.checked = targetSet.has(input.value);
+  });
+}
+
+function getSortedBookings(items) {
+  const mode = sortOrder.value;
+  const copy = [...items];
+  if (mode === "date-asc") {
+    return copy.sort((a, b) =>
+      (a.date || "").localeCompare(b.date || "") ||
+      (a.time || "").localeCompare(b.time || "") ||
+      (a.church || "").localeCompare(b.church || "", "ar")
+    );
+  }
+  if (mode === "date-desc") {
+    return copy.sort((a, b) =>
+      (b.date || "").localeCompare(a.date || "") ||
+      (b.time || "").localeCompare(a.time || "") ||
+      (a.church || "").localeCompare(b.church || "", "ar")
+    );
+  }
+  return copy;
+}
+
+function getFilteredBookings() {
   const queryText = search.value.trim().toLocaleLowerCase("ar");
   const selectedMonth = monthFilter.value;
   const filtered = bookings.filter((booking) => {
-    const matchesSearch = [booking.church, booking.phone, booking.bookedBy]
-      .some((value) => value.toLocaleLowerCase("ar").includes(queryText));
-    const matchesMonth = !selectedMonth || booking.date.slice(5, 7) === selectedMonth;
+    const statusText = normalizeStatus(booking);
+    const matchesSearch = !queryText || [
+      booking.church,
+      booking.phone,
+      booking.bookedBy,
+      booking.notes || "",
+      statusText
+    ].some((value) => String(value).toLocaleLowerCase("ar").includes(queryText));
+    const matchesMonth = !selectedMonth || (booking.date && booking.date.slice(5, 7) === selectedMonth);
     return matchesSearch && matchesMonth;
   });
+  return getSortedBookings(filtered);
+}
+
+function renderBookings() {
+  const selectedMonth = monthFilter.value;
+  const filtered = getFilteredBookings();
   list.replaceChildren();
   count.textContent = selectedMonth
     ? `${filtered.length} ${filtered.length === 1 ? "حجز" : "حجوزات"} في الشهر المحدد`
@@ -102,41 +233,72 @@ function renderBookings() {
       : "لا توجد نتائج مطابقة للبحث.";
 
   for (const booking of filtered) {
+    const statusValue = normalizeStatus(booking);
+    const temporalState = getTemporalState(booking);
     const row = document.createElement("tr");
-    if (booking.completed === true) row.classList.add("completed-row");
+    if (statusValue === "تم") row.classList.add("completed-row");
+    else if (statusValue === "مؤجل") row.classList.add("postponed-row");
+    else if (temporalState === "overdue") row.classList.add("overdue-row");
+    else row.classList.add("upcoming-row");
+
     const churchCell = createCell("");
     const churchDetails = document.createElement("span");
     churchDetails.textContent = booking.church || "—";
     churchCell.append(churchDetails);
-    if (booking.completed === true) {
-      const completedLabel = document.createElement("span");
-      completedLabel.className = "completion-label";
-      completedLabel.textContent = "تمت";
-      churchCell.append(completedLabel);
+
+    const timeBadge = document.createElement("span");
+    timeBadge.className = "time-badge";
+    if (statusValue === "تم") {
+      timeBadge.classList.add("badge-done");
+      timeBadge.textContent = "تمت";
+    } else if (statusValue === "مؤجل") {
+      timeBadge.classList.add("badge-postponed");
+      timeBadge.textContent = "مؤجل";
+    } else if (temporalState === "overdue") {
+      timeBadge.classList.add("badge-overdue");
+      timeBadge.textContent = "متأخرة";
+    } else {
+      timeBadge.classList.add("badge-upcoming");
+      timeBadge.textContent = "قادمة";
     }
+    churchCell.append(timeBadge);
+
+    const statusCell = createCell("");
     if (currentUserIsAdmin) {
-      const completionLabel = document.createElement("label");
-      completionLabel.className = "completion-control";
-      const completionCheckbox = document.createElement("input");
-      completionCheckbox.type = "checkbox";
-      completionCheckbox.checked = booking.completed === true;
-      completionCheckbox.setAttribute("aria-label", `تمت خدمة ${booking.church}`);
-      completionCheckbox.addEventListener("change", () =>
-        updateCompletion(booking, completionCheckbox.checked, completionCheckbox)
+      const statusSelect = document.createElement("select");
+      statusSelect.className = "status-select";
+      statusSelect.setAttribute("aria-label", `حالة حجز ${booking.church}`);
+      for (const optionValue of STATUS_OPTIONS) {
+        const option = document.createElement("option");
+        option.value = optionValue;
+        option.textContent = optionValue;
+        option.selected = optionValue === statusValue;
+        statusSelect.append(option);
+      }
+      statusSelect.addEventListener("change", () =>
+        updateBookingStatus(booking, statusSelect.value, statusSelect)
       );
-      completionLabel.append(completionCheckbox);
-      churchCell.prepend(completionLabel);
+      statusCell.append(statusSelect);
+    } else {
+      const statusPill = document.createElement("span");
+      statusPill.className = `status-pill status-${statusValue === "تم" ? "done" : statusValue === "مؤجل" ? "postponed" : "pending"}`;
+      statusPill.textContent = statusValue;
+      statusCell.append(statusPill);
     }
+
     row.append(
       churchCell,
       createCell(booking.phone),
       createCell(booking.date),
       createCell(booking.time),
       createCell(booking.bookedBy),
-      createCell(booking.ages.join("، "))
+      createCell(Array.isArray(booking.ages) ? booking.ages.join("، ") : ""),
+      statusCell,
+      createCell(booking.notes)
     );
 
     const actions = document.createElement("td");
+    actions.className = "no-print";
     const edit = document.createElement("button");
     edit.type = "button";
     edit.className = "row-action";
@@ -156,49 +318,58 @@ function renderBookings() {
   }
 }
 
-async function updateCompletion(booking, completed, checkbox) {
-  if (!isReady || !currentUserIsAdmin) {
-    checkbox.checked = booking.completed === true;
+async function updateBookingStatus(booking, newStatus, selectEl) {
+  const prevStatus = normalizeStatus(booking);
+  if (!isReady || !currentUserIsAdmin || !STATUS_OPTIONS.includes(newStatus)) {
+    selectEl.value = prevStatus;
     return;
   }
-  checkbox.disabled = true;
+  const completed = newStatus === "تم";
+  selectEl.disabled = true;
   try {
     const batch = firebaseModules.writeBatch(db);
-    batch.update(firebaseModules.doc(db, "bookings", booking.id), { completed });
+    batch.update(firebaseModules.doc(db, "bookings", booking.id), {
+      status: newStatus,
+      completed
+    });
     batch.set(
       firebaseModules.doc(db, "publicBookings", booking.id),
-      { ...toPublicBooking({ ...booking, completed }) },
+      { ...toPublicBooking({ ...booking, status: newStatus, completed }) },
       { merge: true }
     );
     await batch.commit();
+    showNotice(`تم تحديث حالة حجز ${booking.church} إلى «${newStatus}».`);
   } catch (error) {
-    checkbox.checked = booking.completed === true;
+    selectEl.value = prevStatus;
     showNotice(`تعذر تحديث حالة الخدمة: ${error.message}`, true);
   } finally {
-    checkbox.disabled = false;
+    selectEl.disabled = false;
   }
 }
 
 function resetForm() {
   form.reset();
+  form.elements.status.value = "قيد التنفيذ";
   editingId = null;
   formTitle.textContent = "إضافة حجز جديد";
   form.querySelector('button[type="submit"]').textContent = "حفظ الحجز";
   cancelEdit.hidden = true;
+  hideConflictAlert();
   showNotice("");
 }
 
 function startEditing(booking) {
   if (!isReady) return;
   editingId = booking.id;
-  form.elements.church.value = booking.church;
-  form.elements.phone.value = booking.phone;
-  form.elements.date.value = booking.date;
-  form.elements.time.value = booking.time;
-  form.elements.bookedBy.value = booking.bookedBy;
-  form.querySelectorAll('input[name="ages"]').forEach((input) => {
-    input.checked = booking.ages.includes(input.value);
-  });
+  form.elements.church.value = booking.church || "";
+  form.elements.phone.value = booking.phone || "";
+  form.elements.date.value = booking.date || "";
+  form.elements.time.value = booking.time || "";
+  form.elements.bookedBy.value = booking.bookedBy || "";
+  form.elements.status.value = normalizeStatus(booking);
+  form.elements.notes.value = booking.notes || "";
+  setAgesSelection(Array.isArray(booking.ages) ? booking.ages : []);
+  hideConflictAlert();
   formTitle.textContent = "تعديل الحجز";
   form.querySelector('button[type="submit"]').textContent = "حفظ التعديلات";
   cancelEdit.hidden = false;
@@ -221,13 +392,14 @@ async function deleteBooking(id) {
 }
 
 function toPublicBooking(booking) {
+  const statusValue = normalizeStatus(booking);
   return {
     id: booking.id,
     church: booking.church,
     date: booking.date,
     time: booking.time,
     ages: booking.ages,
-    completed: booking.completed === true
+    completed: statusValue === "تم"
   };
 }
 
@@ -248,6 +420,8 @@ function normalizeLegacyBooking(booking) {
     date: booking.date,
     time: booking.time,
     bookedBy: booking.bookedBy,
+    status: "قيد التنفيذ",
+    notes: "",
     completed: false,
     ages: Array.isArray(booking.ages)
       ? booking.ages.map((age) => ({
@@ -376,12 +550,93 @@ async function handleAuthState(user) {
   watchBookings();
 }
 
+async function commitBooking(booking, wasEditing) {
+  try {
+    const batch = firebaseModules.writeBatch(db);
+    batch.set(firebaseModules.doc(db, "bookings", booking.id), booking);
+    batch.set(
+      firebaseModules.doc(db, "publicBookings", booking.id),
+      toPublicBooking(booking)
+    );
+    await batch.commit();
+    resetForm();
+    showNotice(wasEditing ? "تم تحديث الحجز بنجاح." : "تم حفظ الحجز بنجاح.");
+  } catch (error) {
+    showNotice(`تعذر حفظ الحجز: ${error.message}`, true);
+  }
+}
+
+function exportFilteredCsv() {
+  const rows = getFilteredBookings();
+  const headers = [
+    "الكنيسة",
+    "التليفون",
+    "تاريخ الخدمة",
+    "المعاد",
+    "الحاجز",
+    "المرحلة العمرية",
+    "الحالة",
+    "ملاحظات"
+  ];
+  const lines = [
+    headers,
+    ...rows.map((item) => [
+      item.church || "",
+      item.phone || "",
+      item.date || "",
+      item.time || "",
+      item.bookedBy || "",
+      Array.isArray(item.ages) ? item.ages.join("، ") : "",
+      normalizeStatus(item),
+      item.notes || ""
+    ])
+  ];
+  const csvContent = "\ufeff" + lines
+    .map((line) => line.map((val) => `"${String(val).replaceAll('"', '""')}"`).join(","))
+    .join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const suffix = monthFilter.value ? `-${monthFilter.value}` : "";
+  link.href = url;
+  link.download = `bookings${suffix}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 lockButton.addEventListener("click", async () => {
   try {
     await firebaseModules.signOut(auth);
   } catch (error) {
     showConnectionStatus(`تعذر تسجيل الخروج: ${error.message}`, true);
   }
+});
+
+selectPrimaryBtn.addEventListener("click", () => {
+  const current = new Set(Array.from(form.querySelectorAll('input[name="ages"]:checked')).map((el) => el.value));
+  for (const age of PRIMARY_AGES) current.add(age);
+  setAgesSelection(Array.from(current));
+});
+
+selectSeminarsBtn.addEventListener("click", () => {
+  const current = new Set(Array.from(form.querySelectorAll('input[name="ages"]:checked')).map((el) => el.value));
+  for (const age of SEMINAR_AGES) current.add(age);
+  setAgesSelection(Array.from(current));
+});
+
+clearAgesBtn.addEventListener("click", () => setAgesSelection([]));
+
+confirmConflictSaveBtn.addEventListener("click", async () => {
+  if (!pendingConflictBooking) return;
+  const bookingToSave = pendingConflictBooking;
+  const wasEditing = pendingConflictWasEditing;
+  hideConflictAlert();
+  await commitBooking(bookingToSave, wasEditing);
+});
+
+dismissConflictBtn.addEventListener("click", () => {
+  hideConflictAlert();
+  form.elements.date.focus();
 });
 
 form.addEventListener("submit", async (event) => {
@@ -403,36 +658,42 @@ form.addEventListener("submit", async (event) => {
     showNotice("تعذر العثور على الحجز الذي تريد تعديله.", true);
     return;
   }
+
+  const selectedStatus = STATUS_OPTIONS.includes(data.get("status"))
+    ? data.get("status")
+    : "قيد التنفيذ";
+
   const booking = {
     id: editingId || firebaseModules.doc(firebaseModules.collection(db, "bookings")).id,
-    church: data.get("church").trim(),
-    phone: data.get("phone").trim(),
-    date: data.get("date"),
-    time: data.get("time"),
-    bookedBy: data.get("bookedBy").trim(),
+    church: String(data.get("church") || "").trim(),
+    phone: String(data.get("phone") || "").trim(),
+    date: String(data.get("date") || ""),
+    time: String(data.get("time") || ""),
+    bookedBy: String(data.get("bookedBy") || "").trim(),
+    status: selectedStatus,
+    notes: String(data.get("notes") || "").trim(),
     ages,
-    completed: existingBooking?.completed === true,
+    completed: selectedStatus === "تم",
     createdAt: existingBooking?.createdAt || firebaseModules.serverTimestamp()
   };
+
   const wasEditing = editingId !== null;
-  try {
-    const batch = firebaseModules.writeBatch(db);
-    batch.set(firebaseModules.doc(db, "bookings", booking.id), booking);
-    batch.set(
-      firebaseModules.doc(db, "publicBookings", booking.id),
-      toPublicBooking(booking)
-    );
-    await batch.commit();
-    resetForm();
-    showNotice(wasEditing ? "تم تحديث الحجز بنجاح." : "تم حفظ الحجز بنجاح.");
-  } catch (error) {
-    showNotice(`تعذر حفظ الحجز: ${error.message}`, true);
+  const conflicts = findConflictingBookings(booking);
+  if (conflicts.length > 0) {
+    showConflictAlert(conflicts, booking, wasEditing);
+    return;
   }
+
+  hideConflictAlert();
+  await commitBooking(booking, wasEditing);
 });
 
 cancelEdit.addEventListener("click", resetForm);
 search.addEventListener("input", renderBookings);
 monthFilter.addEventListener("change", renderBookings);
+sortOrder.addEventListener("change", renderBookings);
+exportCsvBtn.addEventListener("click", exportFilteredCsv);
+printTableBtn.addEventListener("click", () => window.print());
 
 async function initializeFirebase() {
   try {
