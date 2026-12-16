@@ -24,151 +24,217 @@
       <p class="subtitle">سجّل تفاصيل الخدمة وراجع الحجوزات في مكان واحد.</p>
     </header>
 
-    <section class="panel" aria-labelledby="form-title">
-      <h2 id="form-title">إضافة حجز جديد</h2>
-      <form id="booking-form">
-        <div class="fields">
-          <div class="field">
-            <label for="church">اسم الكنيسة</label>
-            <input id="church" name="church" type="text" autocomplete="organization" maxlength="200" required>
-          </div>
-          <div class="field">
-            <label for="phone">رقم التليفون</label>
-            <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" minlength="11" maxlength="32" pattern="[0-9]{11,32}" title="أدخل ١١ رقمًا على الأقل." required>
-          </div>
-          <div class="field">
-            <label for="date">تاريخ الخدمة</label>
-            <input id="date" name="date" type="date" required>
-          </div>
-          <div class="field">
-            <label for="time">ميعاد الخدمة</label>
-            <input id="time" name="time" type="time" required>
-          </div>
-          <div class="field">
-            <label for="booked-by">اسم اللي حجز</label>
-            <input id="booked-by" name="bookedBy" type="text" autocomplete="name" maxlength="200" required>
-          </div>
-          <div class="field">
-            <label for="status">حالة الحجز</label>
-            <select id="status" name="status" class="search">
-              <option value="قيد التنفيذ">قيد التنفيذ</option>
-              <option value="تم">تم</option>
-              <option value="مؤجل">مؤجل</option>
-            </select>
-          </div>
-        </div>
+    <div class="view-tabs no-print" role="tablist" aria-label="تبديل شاشات الحجوزات">
+      <button id="tab-active" class="button primary tab-button" type="button" role="tab" aria-selected="true">
+        الحجوزات الحالية <span id="active-tab-count" class="tab-badge">0</span>
+      </button>
+      <button id="tab-completed" class="button secondary tab-button" type="button" role="tab" aria-selected="false">
+        الخدمات المنفذة (تم) <span id="completed-tab-count" class="tab-badge">0</span>
+      </button>
+    </div>
 
-        <div class="field notes-field">
-          <label for="notes">ملاحظات إضافية (اختياري)</label>
-          <input id="notes" name="notes" type="text" maxlength="400" placeholder="مثال: العنوان، عدد المخدومين المتوقع، أو احتياجات خاصة بالخدمة">
-        </div>
-
-        <fieldset>
-          <div class="legend-bar">
-            <legend>سن المخدومين (يمكن اختيار أكثر من مرحلة)</legend>
-            <div class="quick-actions" role="group" aria-label="اختصارات سريعة للمراحل العمرية">
-              <button id="select-primary" class="mini-button" type="button">تحديد كل الابتدائي</button>
-              <button id="select-seminars" class="mini-button" type="button">الندوات والأهالي</button>
-              <button id="clear-ages" class="mini-button" type="button">إلغاء التحديد</button>
+    <div id="active-view">
+      <section class="panel" aria-labelledby="form-title">
+        <h2 id="form-title">إضافة حجز جديد</h2>
+        <form id="booking-form">
+          <div class="fields">
+            <div class="field">
+              <label for="church">اسم الكنيسة</label>
+              <input id="church" name="church" type="text" autocomplete="organization" maxlength="200" required>
+            </div>
+            <div class="field">
+              <label for="phone">رقم التليفون</label>
+              <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" minlength="11" maxlength="32" pattern="[0-9]{11,32}" title="أدخل ١١ رقمًا على الأقل." required>
+            </div>
+            <div class="field">
+              <label for="date">تاريخ الخدمة</label>
+              <input id="date" name="date" type="date" required>
+            </div>
+            <div class="field">
+              <label for="time">ميعاد الخدمة</label>
+              <input id="time" name="time" type="time" required>
+            </div>
+            <div class="field">
+              <label for="booked-by">اسم اللي حجز</label>
+              <input id="booked-by" name="bookedBy" type="text" autocomplete="name" maxlength="200" required>
+            </div>
+            <div class="field">
+              <label for="status">حالة الحجز</label>
+              <select id="status" name="status" class="search">
+                <option value="قيد التنفيذ">قيد التنفيذ</option>
+                <option value="مؤجل">مؤجل</option>
+                <option value="تم">تم</option>
+              </select>
             </div>
           </div>
-          <div class="ages">
-            <label class="age-option"><input type="checkbox" name="ages" value="كيجي"> كيجي</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="حضانة"> حضانة</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="أولى ابتدائي"> أولى ابتدائي</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="ثانية ابتدائي"> ثانية ابتدائي</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="ثالثة ابتدائي"> ثالثة ابتدائي</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="رابعة ابتدائي"> رابعة ابتدائي</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="ندوات خامسة وسادسة أولاد"> ندوات خامسة وسادسة أولاد</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="خامسة وسادسة بنات"> خامسة وسادسة بنات</label>
-            <label class="age-option"><input type="checkbox" name="ages" value="ندوة أهالي"> ندوة أهالي</label>
-          </div>
-        </fieldset>
 
-        <div id="conflict-alert" class="conflict-box" role="alert" aria-live="polite" hidden>
-          <p id="conflict-message" class="conflict-title"></p>
-          <ul id="conflict-list" class="conflict-list"></ul>
-          <div class="conflict-actions">
-            <button id="confirm-conflict-save" class="button primary" type="button">تأكيد الحفظ رغم التعارض</button>
-            <button id="dismiss-conflict" class="button secondary" type="button">مراجعة الموعد</button>
+          <div class="field notes-field">
+            <label for="notes">ملاحظات إضافية (اختياري)</label>
+            <input id="notes" name="notes" type="text" maxlength="400" placeholder="مثال: العنوان، عدد المخدومين المتوقع، أو احتياجات خاصة بالخدمة">
           </div>
+
+          <fieldset>
+            <div class="legend-bar">
+              <legend>سن المخدومين (يمكن اختيار أكثر من مرحلة)</legend>
+              <div class="quick-actions" role="group" aria-label="اختصارات سريعة للمراحل العمرية">
+                <button id="select-primary" class="mini-button" type="button">تحديد كل الابتدائي</button>
+                <button id="select-seminars" class="mini-button" type="button">الندوات والأهالي</button>
+                <button id="clear-ages" class="mini-button" type="button">إلغاء التحديد</button>
+              </div>
+            </div>
+            <div class="ages">
+              <label class="age-option"><input type="checkbox" name="ages" value="كيجي"> كيجي</label>
+              <label class="age-option"><input type="checkbox" name="ages" value="حضانة"> حضانة</label>
+              <label class="age-option"><input type="checkbox" name="ages" value="أولى ابتدائي"> أولى ابتدائي</label>
+              <label class="age-option"><input type="checkbox" name="ages" value="ثانية ابتدائي"> ثانية ابتدائي</label>
+              <label class="age-option"><input type="checkbox" name="ages" value="ثالثة ابتدائي"> ثالثة ابتدائي</label>
+              <label class="age-option"><input type="checkbox" name="ages" value="رابعة ابتدائي"> رابعة ابتدائي</label>
+              <label class="age-option"><input type="checkbox" name="ages" value="ندوات خامسة وسادسة أولاد"> ندوات خامسة وسادسة أولاد</label>
+              <label class="age-option"><input type="checkbox" name="ages" value="خامسة وسادسة بنات"> خامسة وسادسة بنات</label>
+              <label class="age-option"><input type="checkbox" name="ages" value="ندوة أهالي"> ندوة أهالي</label>
+            </div>
+          </fieldset>
+
+          <div id="conflict-alert" class="conflict-box" role="alert" aria-live="polite" hidden>
+            <p id="conflict-message" class="conflict-title"></p>
+            <ul id="conflict-list" class="conflict-list"></ul>
+            <div class="conflict-actions">
+              <button id="confirm-conflict-save" class="button primary" type="button">تأكيد الحفظ رغم التعارض</button>
+              <button id="dismiss-conflict" class="button secondary" type="button">مراجعة الموعد</button>
+            </div>
+          </div>
+
+          <p id="form-notice" class="notice" role="status" aria-live="polite"></p>
+          <div class="actions">
+            <button class="button primary" type="submit">حفظ الحجز</button>
+            <button id="cancel-edit" class="button secondary" type="button" hidden>إلغاء التعديل</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="bookings-title">
+        <div class="section-heading">
+          <h2 id="bookings-title">الحجوزات المسجلة</h2>
+          <span id="booking-count" class="count"></span>
+        </div>
+        <p id="connection-status" class="notice" role="status" aria-live="polite">جارٍ الاتصال...</p>
+
+        <div class="toolbar-grid no-print">
+          <label for="month-filter" class="field">
+            <span>عدد الخدمات حسب الشهر</span>
+            <select id="month-filter" class="search">
+              <option value="">كل الشهور</option>
+              <option value="01">يناير</option>
+              <option value="02">فبراير</option>
+              <option value="03">مارس</option>
+              <option value="04">أبريل</option>
+              <option value="05">مايو</option>
+              <option value="06">يونيو</option>
+              <option value="07">يوليو</option>
+              <option value="08">أغسطس</option>
+              <option value="09">سبتمبر</option>
+              <option value="10">أكتوبر</option>
+              <option value="11">نوفمبر</option>
+              <option value="12">ديسمبر</option>
+            </select>
+          </label>
+
+          <label for="sort-order" class="field">
+            <span>ترتيب الجدول</span>
+            <select id="sort-order" class="search">
+              <option value="created-desc">الأحدث إضافة</option>
+              <option value="date-asc">الأقرب تاريخًا</option>
+              <option value="date-desc">الأبعد تاريخًا</option>
+            </select>
+          </label>
+
+          <label for="search" class="field">
+            <span>بحث باسم الكنيسة أو الحاجز أو رقم التليفون أو الملاحظات</span>
+            <input id="search" class="search" type="search" placeholder="اكتب للبحث...">
+          </label>
         </div>
 
-        <p id="form-notice" class="notice" role="status" aria-live="polite"></p>
-        <div class="actions">
-          <button class="button primary" type="submit">حفظ الحجز</button>
-          <button id="cancel-edit" class="button secondary" type="button" hidden>إلغاء التعديل</button>
+        <div class="export-bar no-print">
+          <button id="export-csv" class="button secondary" type="button">تصدير CSV / Excel</button>
+          <button id="print-table" class="button secondary" type="button">طباعة الكشف</button>
         </div>
-      </form>
-    </section>
 
-    <section class="panel" aria-labelledby="bookings-title">
-      <div class="section-heading">
-        <h2 id="bookings-title">الحجوزات المسجلة</h2>
-        <span id="booking-count" class="count"></span>
-      </div>
-      <p id="connection-status" class="notice" role="status" aria-live="polite">جارٍ الاتصال...</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">الكنيسة</th>
+                <th scope="col">التليفون</th>
+                <th scope="col">تاريخ الخدمة</th>
+                <th scope="col">المعاد</th>
+                <th scope="col">الحاجز</th>
+                <th scope="col">المرحلة العمرية</th>
+                <th scope="col">الحالة</th>
+                <th scope="col">ملاحظات</th>
+                <th scope="col" class="no-print">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="booking-list"></tbody>
+          </table>
+        </div>
+        <p id="empty-state" class="empty" hidden>لا توجد حجوزات مسجلة حتى الآن.</p>
+      </section>
+    </div>
 
-      <div class="toolbar-grid no-print">
-        <label for="month-filter" class="field">
-          <span>عدد الخدمات حسب الشهر</span>
-          <select id="month-filter" class="search">
-            <option value="">كل الشهور</option>
-            <option value="01">يناير</option>
-            <option value="02">فبراير</option>
-            <option value="03">مارس</option>
-            <option value="04">أبريل</option>
-            <option value="05">مايو</option>
-            <option value="06">يونيو</option>
-            <option value="07">يوليو</option>
-            <option value="08">أغسطس</option>
-            <option value="09">سبتمبر</option>
-            <option value="10">أكتوبر</option>
-            <option value="11">نوفمبر</option>
-            <option value="12">ديسمبر</option>
-          </select>
-        </label>
+    <div id="completed-view" hidden>
+      <section class="panel" aria-labelledby="completed-title">
+        <div class="section-heading">
+          <h2 id="completed-title">الخدمات المنفذة (تم)</h2>
+          <span id="completed-count" class="count"></span>
+        </div>
 
-        <label for="sort-order" class="field">
-          <span>ترتيب الجدول</span>
-          <select id="sort-order" class="search">
-            <option value="created-desc">الأحدث إضافة</option>
-            <option value="date-asc">الأقرب تاريخًا</option>
-            <option value="date-desc">الأبعد تاريخًا</option>
-          </select>
-        </label>
+        <div class="toolbar-grid no-print">
+          <label for="completed-month-filter" class="field">
+            <span>تصفية حسب الشهر</span>
+            <select id="completed-month-filter" class="search">
+              <option value="">كل الشهور</option>
+              <option value="01">يناير</option>
+              <option value="02">فبراير</option>
+              <option value="03">مارس</option>
+              <option value="04">أبريل</option>
+              <option value="05">مايو</option>
+              <option value="06">يونيو</option>
+              <option value="07">يوليو</option>
+              <option value="08">أغسطس</option>
+              <option value="09">سبتمبر</option>
+              <option value="10">أكتوبر</option>
+              <option value="11">نوفمبر</option>
+              <option value="12">ديسمبر</option>
+            </select>
+          </label>
 
-        <label for="search" class="field">
-          <span>بحث باسم الكنيسة أو الحاجز أو رقم التليفون أو الملاحظات</span>
-          <input id="search" class="search" type="search" placeholder="اكتب للبحث...">
-        </label>
-      </div>
+          <label for="completed-search" class="field">
+            <span>بحث في الخدمات المنفذة</span>
+            <input id="completed-search" class="search" type="search" placeholder="اكتب للبحث...">
+          </label>
+        </div>
 
-      <div class="export-bar no-print">
-        <button id="export-csv" class="button secondary" type="button">تصدير CSV / Excel</button>
-        <button id="print-table" class="button secondary" type="button">طباعة الكشف</button>
-      </div>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">الكنيسة</th>
-              <th scope="col">التليفون</th>
-              <th scope="col">تاريخ الخدمة</th>
-              <th scope="col">المعاد</th>
-              <th scope="col">الحاجز</th>
-              <th scope="col">المرحلة العمرية</th>
-              <th scope="col">الحالة</th>
-              <th scope="col">ملاحظات</th>
-              <th scope="col" class="no-print">إجراءات</th>
-            </tr>
-          </thead>
-          <tbody id="booking-list"></tbody>
-        </table>
-      </div>
-      <p id="empty-state" class="empty" hidden>لا توجد حجوزات مسجلة حتى الآن.</p>
-    </section>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">الكنيسة</th>
+                <th scope="col">التليفون</th>
+                <th scope="col">تاريخ الخدمة</th>
+                <th scope="col">المعاد</th>
+                <th scope="col">الحاجز</th>
+                <th scope="col">المرحلة العمرية</th>
+                <th scope="col">الحالة</th>
+                <th scope="col">ملاحظات</th>
+                <th scope="col" class="no-print">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="completed-list"></tbody>
+          </table>
+        </div>
+        <p id="completed-empty-state" class="empty" hidden>لا توجد خدمات منفذة حتى الآن.</p>
+      </section>
+    </div>
   </main>
 
   <script type="module" src="app.js"></script>
