@@ -98,12 +98,18 @@ function switchTab(nextTab) {
   renderBookings();
 }
 
-function returnToLogin() {
+function resetState() {
   isUnlocked = false;
   unsubscribeBookings?.();
   unsubscribeBookings = null;
+  if (pendingRenderTimer) {
+    clearTimeout(pendingRenderTimer);
+    pendingRenderTimer = null;
+  }
   syncingUid = null;
   isReady = false;
+  isStatusMenuOpen = false;
+  activeTab = "active";
   bookings = [];
   list.replaceChildren();
   completedList.replaceChildren();
@@ -112,6 +118,13 @@ function returnToLogin() {
   resetForm();
   search.value = "";
   completedSearch.value = "";
+}
+
+function returnToLogin() {
+  resetState();
+  appContent.hidden = true;
+  authStatus.hidden = false;
+  authNotice.textContent = "جارٍ التحويل إلى صفحة تسجيل الدخول...";
   window.location.replace("index.html");
 }
 
@@ -632,6 +645,7 @@ async function handleAuthState(user) {
   isUnlocked = true;
   authStatus.hidden = true;
   appContent.hidden = false;
+  switchTab("active");
   if (syncingUid === user.uid) return;
   syncingUid = user.uid;
   showConnectionStatus("جارٍ تجهيز الحجوزات المشتركة...");
