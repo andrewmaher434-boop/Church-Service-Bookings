@@ -428,7 +428,6 @@ function updateBookingStatus(booking, newStatus, selectEl) {
 
 function resetForm() {
   form.reset();
-  form.elements.status.value = "قيد التنفيذ";
   editingId = null;
   formTitle.textContent = "إضافة حجز جديد";
   form.querySelector('button[type="submit"]').textContent = "حفظ الحجز";
@@ -446,7 +445,6 @@ function startEditing(booking) {
   form.elements.date.value = booking.date || "";
   form.elements.time.value = booking.time || "";
   form.elements.bookedBy.value = booking.bookedBy || "";
-  form.elements.status.value = normalizeStatus(booking);
   form.elements.notes.value = booking.notes || "";
   setAgesSelection(Array.isArray(booking.ages) ? booking.ages : []);
   hideConflictAlert();
@@ -790,9 +788,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
-  const selectedStatus = STATUS_OPTIONS.includes(data.get("status"))
-    ? data.get("status")
-    : "قيد التنفيذ";
+  const selectedStatus = existingBooking ? normalizeStatus(existingBooking) : "قيد التنفيذ";
 
   const booking = {
     id: editingId || firebaseModules.doc(firebaseModules.collection(db, "bookings")).id,
