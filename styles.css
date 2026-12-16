@@ -11,8 +11,6 @@
   --warn-bg: #fff9eb;
   --warn-border: #e5c675;
   --warn-ink: #7a5200;
-  --overdue-bg: #fff3f2;
-  --overdue-ink: #9c2f2f;
   font-family: Tahoma, Arial, sans-serif;
 }
 
@@ -201,8 +199,6 @@ select.search { cursor: pointer; }
   font-weight: 700;
 }
 
-.badge-upcoming { background: #e8f2ed; color: var(--green-dark); }
-.badge-overdue { background: #fde5e5; color: var(--overdue-ink); }
 .badge-done { background: #d8efe0; color: #1e5b35; }
 .badge-postponed { background: #f8eed4; color: var(--warn-ink); }
 
@@ -217,21 +213,10 @@ select.search { cursor: pointer; }
   font-weight: 700;
 }
 
-.status-pill {
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: .82rem;
-  font-weight: 700;
-}
-.status-done { background: #d8efe0; color: #1e5b35; }
-.status-postponed { background: #f8eed4; color: var(--warn-ink); }
-.status-pending { background: #edf3f0; color: var(--ink); }
-
 .completed-row td { background: #eaf5ed; }
 .completed-row td:first-child { color: #1e5b35; }
-.overdue-row td { background: var(--overdue-bg); }
 .postponed-row td { background: #fcf8ee; }
+.postponed-row td:first-child { color: var(--warn-ink); }
 
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: right; }
