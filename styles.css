@@ -38,6 +38,32 @@ button, input, select { font: inherit; }
 h1 { margin: 4px 0 0; font-size: clamp(1.7rem, 4vw, 2.4rem); }
 .subtitle { margin: 8px 0 0; color: var(--muted); }
 
+.view-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.tab-button { gap: 8px; }
+
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: .8rem;
+  background: rgb(255 255 255 / 22%);
+}
+
+.secondary .tab-badge {
+  background: #dfe5df;
+  color: var(--ink);
+}
+
 .panel {
   background: var(--paper);
   border: 1px solid var(--line);
@@ -263,31 +289,4 @@ td:last-child { min-width: 125px; white-space: nowrap; }
   .no-print, .topbar, .panel:first-of-type { display: none !important; }
   .page { width: 100%; padding: 0; }
   .panel { box-shadow: none; border: 0; padding: 0; }
-}
-.view-tabs {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
-}
-
-.tab-button {
-  gap: 8px;
-}
-
-.tab-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 7px;
-  border-radius: 999px;
-  font-size: .8rem;
-  background: rgb(255 255 255 / 22%);
-}
-
-.secondary .tab-badge {
-  background: #dfe5df;
-  color: var(--ink);
 }
