@@ -1,8 +1,8 @@
 import { firebaseConfig } from "./firebase-config.js";
 
-const status = document.querySelector("#visitor-status");
-const count = document.querySelector("#visitor-booking-count");
-const list = document.querySelector("#visitor-booking-list");
+const statusEl = document.querySelector("#visitor-status");
+const countEl = document.querySelector("#visitor-booking-count");
+const listEl = document.querySelector("#visitor-booking-list");
 const monthFilter = document.querySelector("#visitor-month-filter");
 let bookings = [];
 
@@ -13,8 +13,16 @@ function createCell(value) {
 }
 
 function showStatus(message, isError = false) {
-  status.textContent = message;
-  status.classList.toggle("error", isError);
+  statusEl.textContent = message;
+  statusEl.classList.toggle("error", isError);
+}
+
+function getLocalTodayString() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 async function loadPublicBookings() {
@@ -45,10 +53,10 @@ async function loadPublicBookings() {
 function renderBookings() {
   const selectedMonth = monthFilter.value;
   const filtered = bookings.filter((booking) =>
-    !selectedMonth || booking.date.slice(5, 7) === selectedMonth
+    !selectedMonth || (booking.date && booking.date.slice(5, 7) === selectedMonth)
   );
-  list.replaceChildren();
-  count.textContent = selectedMonth
+  listEl.replaceChildren();
+  countEl.textContent = selectedMonth
     ? `${filtered.length} ${filtered.length === 1 ? "خدمة" : "خدمات"} في الشهر المحدد`
     : `${filtered.length} ${filtered.length === 1 ? "خدمة" : "خدمات"}`;
   if (filtered.length === 0) {
@@ -58,23 +66,36 @@ function renderBookings() {
     return;
   }
 
+  const today = getLocalTodayString();
   for (const booking of filtered) {
     const row = document.createElement("tr");
-    if (booking.completed === true) row.classList.add("completed-row");
+    const isDone = booking.completed === true;
+    const isOverdue = !isDone && booking.date && booking.date < today;
+    if (isDone) row.classList.add("completed-row");
+    else if (isOverdue) row.classList.add("overdue-row");
+
     const churchCell = createCell(booking.church);
-    if (booking.completed === true) {
-      const completedLabel = document.createElement("span");
-      completedLabel.className = "completion-label";
-      completedLabel.textContent = "تمت";
-      churchCell.append(completedLabel);
+    const badge = document.createElement("span");
+    badge.className = "time-badge";
+    if (isDone) {
+      badge.classList.add("badge-done");
+      badge.textContent = "تمت";
+    } else if (isOverdue) {
+      badge.classList.add("badge-overdue");
+      badge.textContent = "متأخرة";
+    } else {
+      badge.classList.add("badge-upcoming");
+      badge.textContent = "قادمة";
     }
+    churchCell.append(badge);
+
     row.append(
       churchCell,
       createCell(booking.date),
       createCell(booking.time),
       createCell(Array.isArray(booking.ages) ? booking.ages.join("، ") : "")
     );
-    list.append(row);
+    listEl.append(row);
   }
   showStatus("الخدمات المحجوزة مرتبة حسب التاريخ والميعاد.");
 }
