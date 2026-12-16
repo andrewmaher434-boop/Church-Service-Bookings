@@ -17,14 +17,6 @@ function showStatus(message, isError = false) {
   statusEl.classList.toggle("error", isError);
 }
 
-function getLocalTodayString() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 async function loadPublicBookings() {
   try {
     const [appModule, firestoreModule] = await Promise.all([
@@ -38,10 +30,11 @@ async function loadPublicBookings() {
     );
     bookings = snapshot.docs
       .map((bookingDoc) => bookingDoc.data())
+      .filter((booking) => booking.completed !== true)
       .sort((first, second) =>
-        first.date.localeCompare(second.date) ||
-        first.time.localeCompare(second.time) ||
-        first.church.localeCompare(second.church, "ar")
+        (first.date || "").localeCompare(second.date || "") ||
+        (first.time || "").localeCompare(second.time || "") ||
+        (first.church || "").localeCompare(second.church || "", "ar")
       );
 
     renderBookings();
@@ -66,29 +59,9 @@ function renderBookings() {
     return;
   }
 
-  const today = getLocalTodayString();
   for (const booking of filtered) {
     const row = document.createElement("tr");
-    const isDone = booking.completed === true;
-    const isOverdue = !isDone && booking.date && booking.date < today;
-    if (isDone) row.classList.add("completed-row");
-    else if (isOverdue) row.classList.add("overdue-row");
-
     const churchCell = createCell(booking.church);
-    const badge = document.createElement("span");
-    badge.className = "time-badge";
-    if (isDone) {
-      badge.classList.add("badge-done");
-      badge.textContent = "تمت";
-    } else if (isOverdue) {
-      badge.classList.add("badge-overdue");
-      badge.textContent = "متأخرة";
-    } else {
-      badge.classList.add("badge-upcoming");
-      badge.textContent = "قادمة";
-    }
-    churchCell.append(badge);
-
     row.append(
       churchCell,
       createCell(booking.date),
