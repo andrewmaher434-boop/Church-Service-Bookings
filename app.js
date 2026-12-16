@@ -264,27 +264,20 @@ function renderBookings() {
     churchCell.append(timeBadge);
 
     const statusCell = createCell("");
-    if (currentUserIsAdmin) {
-      const statusSelect = document.createElement("select");
-      statusSelect.className = "status-select";
-      statusSelect.setAttribute("aria-label", `حالة حجز ${booking.church}`);
-      for (const optionValue of STATUS_OPTIONS) {
-        const option = document.createElement("option");
-        option.value = optionValue;
-        option.textContent = optionValue;
-        option.selected = optionValue === statusValue;
-        statusSelect.append(option);
-      }
-      statusSelect.addEventListener("change", () =>
-        updateBookingStatus(booking, statusSelect.value, statusSelect)
-      );
-      statusCell.append(statusSelect);
-    } else {
-      const statusPill = document.createElement("span");
-      statusPill.className = `status-pill status-${statusValue === "تم" ? "done" : statusValue === "مؤجل" ? "postponed" : "pending"}`;
-      statusPill.textContent = statusValue;
-      statusCell.append(statusPill);
+    const statusSelect = document.createElement("select");
+    statusSelect.className = "status-select";
+    statusSelect.setAttribute("aria-label", `حالة حجز ${booking.church}`);
+    for (const optionValue of STATUS_OPTIONS) {
+      const option = document.createElement("option");
+      option.value = optionValue;
+      option.textContent = optionValue;
+      option.selected = optionValue === statusValue;
+      statusSelect.append(option);
     }
+    statusSelect.addEventListener("change", () =>
+      updateBookingStatus(booking, statusSelect.value, statusSelect)
+    );
+    statusCell.append(statusSelect);
 
     row.append(
       churchCell,
@@ -318,23 +311,39 @@ function renderBookings() {
   }
 }
 
+function buildFirestoreBookingDoc(booking) {
+  const statusValue = normalizeStatus(booking);
+  return {
+    id: booking.id,
+    church: booking.church,
+    phone: booking.phone,
+    date: booking.date,
+    time: booking.time,
+    bookedBy: booking.bookedBy,
+    ages: booking.ages,
+    completed: statusValue === "تم",
+    createdAt: booking.createdAt || firebaseModules.serverTimestamp()
+  };
+}
+
 async function updateBookingStatus(booking, newStatus, selectEl) {
   const prevStatus = normalizeStatus(booking);
-  if (!isReady || !currentUserIsAdmin || !STATUS_OPTIONS.includes(newStatus)) {
+  if (!isReady || !STATUS_OPTIONS.includes(newStatus)) {
     selectEl.value = prevStatus;
     return;
   }
   const completed = newStatus === "تم";
   selectEl.disabled = true;
   try {
+    const updated = { ...booking, status: newStatus, completed };
     const batch = firebaseModules.writeBatch(db);
-    batch.update(firebaseModules.doc(db, "bookings", booking.id), {
-      status: newStatus,
-      completed
-    });
+    batch.set(
+      firebaseModules.doc(db, "bookings", booking.id),
+      buildFirestoreBookingDoc(updated)
+    );
     batch.set(
       firebaseModules.doc(db, "publicBookings", booking.id),
-      { ...toPublicBooking({ ...booking, status: newStatus, completed }) },
+      toPublicBooking(updated),
       { merge: true }
     );
     await batch.commit();
@@ -453,7 +462,7 @@ async function migrateLocalBookings() {
     const batch = firebaseModules.writeBatch(db);
     for (const booking of legacyBookings.slice(offset, offset + 250)) {
       batch.set(firebaseModules.doc(db, "bookings", booking.id), {
-        ...booking,
+        ...buildFirestoreBookingDoc(booking),
         createdAt: firebaseModules.serverTimestamp()
       });
       batch.set(
@@ -501,10 +510,21 @@ function watchBookings() {
   unsubscribeBookings?.();
   unsubscribeBookings = firebaseModules.onSnapshot(bookingsQuery, (snapshot) => {
     if (!isUnlocked) return;
-    bookings = snapshot.docs.map((bookingDoc) => ({
-      ...bookingDoc.data(),
-      id: bookingDoc.id
-    }));
+    const prevById = new Map(bookings.map((b) => [b.id, b]));
+    bookings = snapshot.docs.map((bookingDoc) => {
+      const raw = bookingDoc.data();
+      const prev = prevById.get(bookingDoc.id);
+      const status = STATUS_OPTIONS.includes(raw.status)
+        ? raw.status
+        : prev?.status || (raw.completed === true ? "تم" : "قيد التنفيذ");
+      const notes = typeof raw.notes === "string" ? raw.notes : (prev?.notes || "");
+      return {
+        ...raw,
+        id: bookingDoc.id,
+        status,
+        notes
+      };
+    });
     isReady = true;
     showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.");
     renderBookings();
@@ -553,7 +573,10 @@ async function handleAuthState(user) {
 async function commitBooking(booking, wasEditing) {
   try {
     const batch = firebaseModules.writeBatch(db);
-    batch.set(firebaseModules.doc(db, "bookings", booking.id), booking);
+    batch.set(
+      firebaseModules.doc(db, "bookings", booking.id),
+      buildFirestoreBookingDoc(booking)
+    );
     batch.set(
       firebaseModules.doc(db, "publicBookings", booking.id),
       toPublicBooking(booking)
