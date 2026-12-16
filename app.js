@@ -191,7 +191,7 @@ function getSortedBookings(items) {
   if (mode === "date-desc") {
     return copy.sort((a, b) =>
       (b.date || "").localeCompare(a.date || "") ||
-      (b.time || "").localeCompare(a.time || "") ||
+      (b.time || "").localeCompare(b.time || "") ||
       (a.church || "").localeCompare(b.church || "", "ar")
     );
   }
@@ -311,21 +311,6 @@ function renderBookings() {
   }
 }
 
-function buildFirestoreBookingDoc(booking) {
-  const statusValue = normalizeStatus(booking);
-  return {
-    id: booking.id,
-    church: booking.church,
-    phone: booking.phone,
-    date: booking.date,
-    time: booking.time,
-    bookedBy: booking.bookedBy,
-    ages: booking.ages,
-    completed: statusValue === "تم",
-    createdAt: booking.createdAt || firebaseModules.serverTimestamp()
-  };
-}
-
 async function updateBookingStatus(booking, newStatus, selectEl) {
   const prevStatus = normalizeStatus(booking);
   if (!isReady || !STATUS_OPTIONS.includes(newStatus)) {
@@ -335,18 +320,17 @@ async function updateBookingStatus(booking, newStatus, selectEl) {
   const completed = newStatus === "تم";
   selectEl.disabled = true;
   try {
-    const updated = { ...booking, status: newStatus, completed };
     const batch = firebaseModules.writeBatch(db);
-    batch.set(
-      firebaseModules.doc(db, "bookings", booking.id),
-      buildFirestoreBookingDoc(updated)
-    );
+    batch.update(firebaseModules.doc(db, "bookings", booking.id), { completed });
     batch.set(
       firebaseModules.doc(db, "publicBookings", booking.id),
-      toPublicBooking(updated),
+      { ...toPublicBooking({ ...booking, status: newStatus, completed }) },
       { merge: true }
     );
     await batch.commit();
+    booking.status = newStatus;
+    booking.completed = completed;
+    renderBookings();
     showNotice(`تم تحديث حالة حجز ${booking.church} إلى «${newStatus}».`);
   } catch (error) {
     selectEl.value = prevStatus;
@@ -412,6 +396,21 @@ function toPublicBooking(booking) {
   };
 }
 
+function toStoredBooking(booking) {
+  const statusValue = normalizeStatus(booking);
+  return {
+    id: booking.id,
+    church: booking.church,
+    phone: booking.phone,
+    date: booking.date,
+    time: booking.time,
+    bookedBy: booking.bookedBy,
+    ages: booking.ages,
+    completed: statusValue === "تم",
+    createdAt: booking.createdAt || firebaseModules.serverTimestamp()
+  };
+}
+
 function normalizeLegacyBooking(booking) {
   if (!booking || typeof booking !== "object" || Array.isArray(booking)) {
     throw new Error("يوجد حجز محلي بصيغة غير صحيحة.");
@@ -462,7 +461,7 @@ async function migrateLocalBookings() {
     const batch = firebaseModules.writeBatch(db);
     for (const booking of legacyBookings.slice(offset, offset + 250)) {
       batch.set(firebaseModules.doc(db, "bookings", booking.id), {
-        ...buildFirestoreBookingDoc(booking),
+        ...toStoredBooking(booking),
         createdAt: firebaseModules.serverTimestamp()
       });
       batch.set(
@@ -575,7 +574,7 @@ async function commitBooking(booking, wasEditing) {
     const batch = firebaseModules.writeBatch(db);
     batch.set(
       firebaseModules.doc(db, "bookings", booking.id),
-      buildFirestoreBookingDoc(booking)
+      toStoredBooking(booking)
     );
     batch.set(
       firebaseModules.doc(db, "publicBookings", booking.id),
@@ -731,8 +730,4 @@ async function initializeFirebase() {
     db = firebaseModules.getFirestore(app);
     firebaseModules.onAuthStateChanged(auth, handleAuthState);
   } catch (error) {
-    authNotice.textContent = `تعذر تحميل خدمة تسجيل الدخول: ${error.message}`;
-  }
-}
-
-initializeFirebase();
+    authNotice.
