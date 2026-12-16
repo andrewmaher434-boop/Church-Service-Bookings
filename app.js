@@ -152,8 +152,9 @@ function showConnectionStatus(message, isError = false) {
   connectionStatus.classList.toggle("error", isError);
 }
 
-function createCell(value) {
+function createCell(value, label = "") {
   const cell = document.createElement("td");
+  if (label) cell.dataset.label = label;
   cell.textContent = value || "—";
   return cell;
 }
@@ -278,7 +279,7 @@ function buildRow(booking) {
     row.classList.add("postponed-row");
   }
 
-  const churchCell = createCell("");
+  const churchCell = createCell("", "الكنيسة");
   const churchDetails = document.createElement("span");
   churchDetails.textContent = booking.church || "—";
   churchCell.append(churchDetails);
@@ -290,7 +291,8 @@ function buildRow(booking) {
     churchCell.append(badge);
   }
 
-  const statusCell = createCell("");
+  const statusCell = createCell("", "الحالة");
+  statusCell.textContent = "";
   const statusSelect = document.createElement("select");
   statusSelect.className = "status-select";
   statusSelect.setAttribute("aria-label", `حالة حجز ${booking.church}`);
@@ -319,16 +321,17 @@ function buildRow(booking) {
 
   row.append(
     churchCell,
-    createCell(booking.phone),
-    createCell(booking.date),
-    createCell(booking.time),
-    createCell(booking.bookedBy),
-    createCell(Array.isArray(booking.ages) ? booking.ages.join("، ") : ""),
+    createCell(booking.phone, "التليفون"),
+    createCell(booking.date, "تاريخ الخدمة"),
+    createCell(booking.time, "المعاد"),
+    createCell(booking.bookedBy, "الحاجز"),
+    createCell(Array.isArray(booking.ages) ? booking.ages.join("، ") : "", "المرحلة العمرية"),
     statusCell,
-    createCell(booking.notes)
+    createCell(booking.notes, "ملاحظات")
   );
 
   const actions = document.createElement("td");
+  actions.dataset.label = "إجراءات";
   actions.className = "no-print";
   const edit = document.createElement("button");
   edit.type = "button";
