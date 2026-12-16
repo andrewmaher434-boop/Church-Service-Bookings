@@ -84,7 +84,16 @@ let activeTab = "active";
 let isStatusMenuOpen = false;
 let pendingRenderTimer = null;
 
+function clearPendingRenderTimer() {
+  if (pendingRenderTimer) {
+    clearTimeout(pendingRenderTimer);
+    pendingRenderTimer = null;
+  }
+}
+
 function switchTab(nextTab) {
+  isStatusMenuOpen = false;
+  clearPendingRenderTimer();
   activeTab = nextTab === "completed" ? "completed" : "active";
   const isCompletedTab = activeTab === "completed";
   activeView.hidden = isCompletedTab;
@@ -102,10 +111,7 @@ function resetState() {
   isUnlocked = false;
   unsubscribeBookings?.();
   unsubscribeBookings = null;
-  if (pendingRenderTimer) {
-    clearTimeout(pendingRenderTimer);
-    pendingRenderTimer = null;
-  }
+  clearPendingRenderTimer();
   syncingUid = null;
   isReady = false;
   isStatusMenuOpen = false;
@@ -297,17 +303,16 @@ function buildRow(booking) {
   }
   statusSelect.addEventListener("pointerdown", () => {
     isStatusMenuOpen = true;
+    clearPendingRenderTimer();
   });
   statusSelect.addEventListener("blur", () => {
     isStatusMenuOpen = false;
-    if (pendingRenderTimer) {
-      clearTimeout(pendingRenderTimer);
-      pendingRenderTimer = null;
-      renderBookings();
-    }
+    clearPendingRenderTimer();
+    renderBookings();
   });
   statusSelect.addEventListener("change", () => {
     isStatusMenuOpen = false;
+    clearPendingRenderTimer();
     updateBookingStatus(booking, statusSelect.value, statusSelect);
   });
   statusCell.append(statusSelect);
@@ -613,10 +618,11 @@ function watchBookings() {
     isReady = true;
     showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.");
     if (isStatusMenuOpen) {
+      clearPendingRenderTimer();
       pendingRenderTimer = setTimeout(() => {
         pendingRenderTimer = null;
-        renderBookings();
-      }, 250);
+        if (!isStatusMenuOpen) renderBookings();
+      }, 200);
     } else {
       renderBookings();
     }
@@ -646,7 +652,7 @@ async function handleAuthState(user) {
   authStatus.hidden = true;
   appContent.hidden = false;
   switchTab("active");
-  if (syncingUid === user.uid) return;
+  if (syncingUid === user.uid && unsubscribeBookings) return;
   syncingUid = user.uid;
   showConnectionStatus("جارٍ تجهيز الحجوزات المشتركة...");
   try {
