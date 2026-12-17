@@ -31,7 +31,11 @@ service cloud.firestore {
       && request.resource.data.bookedBy.size() <= 200
       && (!('status' in request.resource.data) || (
         request.resource.data.status is string
-        && request.resource.data.status in ['قيد التنفيذ', 'مؤجل', 'تم']
+        && (
+          request.resource.data.status == 'قيد التنفيذ'
+          || request.resource.data.status == 'مؤجل'
+          || request.resource.data.status == 'تم'
+        )
       ))
       && (!('notes' in request.resource.data) || (
         request.resource.data.notes is string
@@ -41,14 +45,20 @@ service cloud.firestore {
       && request.resource.data.ages.size() > 0
       && request.resource.data.ages.size() <= 9
       && request.resource.data.ages.hasOnly([
-        'حضانة',
         'كيجي',
-        'أولى ابتدائي',
-        'ثانية ابتدائي',
-        'ثالثة ابتدائي',
-        'رابعة ابتدائي',
-        'ندوات خامسة وسادسة أولاد',
-        'خامسة وسادسة بنات',
+        'حضانة',
+        '1 ابتدائي',
+        '2 ابتدائي',
+        '3 ابتدائي',
+        '4 ابتدائي',
+        'ندوات 5 و6 أولاد',
+        '5 و6 بنات',
+        '\u200F1 ابتدائي',
+        '\u200F2 ابتدائي',
+        '\u200F3 ابتدائي',
+        '\u200F4 ابتدائي',
+        '\u200Fندوات 5 و6 أولاد',
+        '\u200F5 و6 بنات',
         'ندوة أهالي'
       ])
       && (!('completed' in request.resource.data) || request.resource.data.completed is bool)
@@ -74,14 +84,20 @@ service cloud.firestore {
       && request.resource.data.ages.size() > 0
       && request.resource.data.ages.size() <= 9
       && request.resource.data.ages.hasOnly([
-        'حضانة',
         'كيجي',
-        'أولى ابتدائي',
-        'ثانية ابتدائي',
-        'ثالثة ابتدائي',
-        'رابعة ابتدائي',
-        'ندوات خامسة وسادسة أولاد',
-        'خامسة وسادسة بنات',
+        'حضانة',
+        '1 ابتدائي',
+        '2 ابتدائي',
+        '3 ابتدائي',
+        '4 ابتدائي',
+        'ندوات 5 و6 أولاد',
+        '5 و6 بنات',
+        '\u200F1 ابتدائي',
+        '\u200F2 ابتدائي',
+        '\u200F3 ابتدائي',
+        '\u200F4 ابتدائي',
+        '\u200Fندوات 5 و6 أولاد',
+        '\u200F5 و6 بنات',
         'ندوة أهالي'
       ])
       && (!('completed' in request.resource.data) || request.resource.data.completed is bool);
