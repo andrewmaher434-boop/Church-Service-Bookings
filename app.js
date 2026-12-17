@@ -751,7 +751,7 @@ function renderBookings() {
   }
 }
 
-function updateBookingStatus(booking, newStatus, selectEl) {
+async function updateBookingStatus(booking, newStatus, selectEl) {
   const prevStatus = normalizeStatus(booking);
   if (!isReady || !STATUS_OPTIONS.includes(newStatus) || newStatus === prevStatus) {
     selectEl.value = prevStatus;
@@ -763,29 +763,36 @@ function updateBookingStatus(booking, newStatus, selectEl) {
   booking.completed = completed;
   renderBookings();
 
-  if (completed) {
-    showNotice(`تم نقل حجز ${booking.church} إلى «الخدمات المنفذة (تم)».`);
-  } else {
-    showNotice(`تم تحديث حالة حجز ${booking.church} إلى «${newStatus}».`);
-  }
-
-  const batch = firebaseModules.writeBatch(db);
-  batch.set(
-    firebaseModules.doc(db, "bookings", booking.id),
-    { status: newStatus, completed },
-    { merge: true }
-  );
-  batch.set(
-    firebaseModules.doc(db, "publicBookings", booking.id),
-    { ...toPublicBooking(booking) },
-    { merge: true }
-  );
-  batch.commit().catch((error) => {
+  try {
+    await firebaseModules.setDoc(
+      firebaseModules.doc(db, "bookings", booking.id),
+      { status: newStatus, completed },
+      { merge: true }
+    );
+  } catch (error) {
     booking.status = prevStatus;
     booking.completed = prevStatus === "تم";
     renderBookings();
-    showNotice(`تعذر تحديث حالة الخدمة: ${error.message}`, true);
-  });
+    showNotice(`فشل في bookings: ${error.message}`, true);
+    return;
+  }
+
+  try {
+    await firebaseModules.setDoc(
+      firebaseModules.doc(db, "publicBookings", booking.id),
+      toPublicBooking(booking),
+      { merge: true }
+    );
+  } catch (error) {
+    showNotice(`نجح في bookings وفشل في publicBookings: ${error.message}`, true);
+    return;
+  }
+
+  showNotice(
+    completed
+      ? `تم نقل حجز ${booking.church} إلى «الخدمات المنفذة (تم)».`
+      : `تم تحديث حالة حجز ${booking.church} إلى «${newStatus}».`
+  );
 }
 
 function resetForm() {
@@ -850,8 +857,10 @@ function toPublicBooking(booking) {
   return {
     id: booking.id,
     church: booking.church,
+    area: String(booking.area || "").trim(),
     date: booking.date,
     time: booking.time,
+    notes: String(booking.notes || "").trim(),
     ages: normalizeAgesList(booking.ages),
     completed: statusValue === "تم"
   };
