@@ -4,6 +4,7 @@ const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
 const PUBLIC_SYNC_KEY = "church-service-bookings-public-synced-v2";
 const RLM = "\u200F";
+const BOOKER_LABEL = "الخادم المسؤل";
 
 const AGE_OPTIONS = [
   "كيجي",
@@ -108,6 +109,33 @@ let pendingConflictWasEditing = false;
 let activeTab = "active";
 let isStatusMenuOpen = false;
 let pendingRenderTimer = null;
+
+function isBookerText(text) {
+  const cleaned = String(text || "").trim();
+  return cleaned === "الحاجز" || cleaned === "اسم اللي حجز" || cleaned === "اسم الحاجز";
+}
+
+function renameBookerLabels() {
+  if (form) {
+    form.querySelectorAll("label").forEach((lbl) => {
+      if (isBookerText(lbl.textContent)) {
+        lbl.textContent = BOOKER_LABEL;
+      }
+    });
+  }
+
+  document.querySelectorAll("table th").forEach((th) => {
+    if (isBookerText(th.textContent)) {
+      th.textContent = BOOKER_LABEL;
+    }
+  });
+
+  document.querySelectorAll("table td[data-label]").forEach((td) => {
+    if (isBookerText(td.dataset.label)) {
+      td.dataset.label = BOOKER_LABEL;
+    }
+  });
+}
 
 function cleanNotesPlaceholder() {
   if (!form) return;
@@ -254,6 +282,7 @@ function ensureAreaInput() {
 
 function ensureAreaColumnHeader() {
   applyWideLayoutStyles();
+  renameBookerLabels();
   const tables = [
     list?.closest("table"),
     completedList?.closest("table")
@@ -437,7 +466,9 @@ function showConnectionStatus(message, isError = false) {
 
 function createCell(value, label = "") {
   const cell = document.createElement("td");
-  if (label) cell.dataset.label = label;
+  if (label) {
+    cell.dataset.label = isBookerText(label) ? BOOKER_LABEL : label;
+  }
   cell.textContent = value || "—";
   return cell;
 }
@@ -637,7 +668,7 @@ function buildRow(booking) {
     createCell(booking.phone, "التليفون"),
     createCell(booking.date, "تاريخ الخدمة"),
     createCell(formatTime12Hour(booking.time), "المعاد"),
-    createCell(booking.bookedBy, "الحاجز"),
+    createCell(booking.bookedBy, BOOKER_LABEL),
     createAgesCell(agesList),
     statusCell,
     createCell(booking.notes, "ملاحظات")
@@ -761,6 +792,7 @@ function resetForm() {
   form?.reset();
   if (form?.elements.area) form.elements.area.value = "";
   cleanNotesPlaceholder();
+  renameBookerLabels();
   editingId = null;
   if (formTitle) formTitle.textContent = "إضافة حجز جديد";
   const submitBtn = form?.querySelector('button[type="submit"]');
@@ -774,6 +806,7 @@ function startEditing(booking) {
   if (!isReady || !form) return;
   ensureAreaInput();
   cleanNotesPlaceholder();
+  renameBookerLabels();
   if (activeTab !== "active") switchTab("active");
   editingId = booking.id;
   if (form.elements.church) form.elements.church.value = booking.church || "";
@@ -991,6 +1024,7 @@ async function handleAuthState(user) {
   if (appContent) appContent.hidden = false;
   applyWideLayoutStyles();
   cleanNotesPlaceholder();
+  renameBookerLabels();
   ensureAreaInput();
   ensureAreaColumnHeader();
   switchTab("active");
@@ -1044,7 +1078,7 @@ function exportFilteredCsv() {
     "التليفون",
     "تاريخ الخدمة",
     "المعاد",
-    "الحاجز",
+    BOOKER_LABEL,
     "المرحلة العمرية",
     "الحالة",
     "ملاحظات"
@@ -1172,6 +1206,7 @@ printTableBtn?.addEventListener("click", () => window.print());
 
 applyWideLayoutStyles();
 cleanNotesPlaceholder();
+renameBookerLabels();
 ensureAreaInput();
 ensureAreaColumnHeader();
 syncStaticAgeCheckboxes();
