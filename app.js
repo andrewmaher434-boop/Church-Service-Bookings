@@ -208,7 +208,7 @@ function formatTime12Hour(timeStr) {
   const hours = Number(match[1]);
   const minutes = match[2];
   if (Number.isNaN(hours) || hours < 0 || hours > 23) return timeStr;
-  const period = hours >= 12 ? "PM" : "AM";
+  const period = hours >= 12 ? "م" : "ص";
   const hour12 = hours % 12 === 0 ? 12 : hours % 12;
   return `${RLM}${hour12}:${minutes} ${period}`;
 }
