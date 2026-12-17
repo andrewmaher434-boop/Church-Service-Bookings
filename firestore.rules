@@ -14,12 +14,16 @@ service cloud.firestore {
         'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt'
       ])
       && request.resource.data.keys().hasOnly([
-        'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'status', 'notes', 'ages', 'createdAt', 'completed'
+        'id', 'church', 'area', 'phone', 'date', 'time', 'bookedBy', 'status', 'notes', 'ages', 'createdAt', 'completed'
       ])
       && request.resource.data.id == bookingId
       && request.resource.data.church is string
       && request.resource.data.church.size() > 0
       && request.resource.data.church.size() <= 200
+      && (!('area' in request.resource.data) || (
+        request.resource.data.area is string
+        && request.resource.data.area.size() <= 250
+      ))
       && request.resource.data.phone is string
       && request.resource.data.phone.matches('^[0-9]{11,32}$')
       && request.resource.data.date is string
