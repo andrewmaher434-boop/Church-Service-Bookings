@@ -12,7 +12,7 @@ const AGE_OPTIONS = [
   `${RLM}3 ابتدائي`,
   `${RLM}4 ابتدائي`,
   `${RLM}ندوة 5 و6 ولاد`,
-  `${RLM}5 و6 بنات`,
+  `${RLM}ندوة 5 و6 بنات`,
   "ندوة أهالي"
 ];
 const PRIMARY_AGES = [
@@ -23,7 +23,7 @@ const PRIMARY_AGES = [
 ];
 const SEMINAR_AGES = [
   `${RLM}ندوة 5 و6 ولاد`,
-  `${RLM}5 و6 بنات`,
+  `${RLM}ندوة 5 و6 بنات`,
   "ندوة أهالي"
 ];
 const AGE_ALIASES = {
@@ -42,9 +42,9 @@ const AGE_ALIASES = {
   "ندوات 5 و6 أولاد": `${RLM}ندوة 5 و6 ولاد`,
   "ندوة 5 و6 أولاد": `${RLM}ندوة 5 و6 ولاد`,
   "ندوات 5 و6 ولاد": `${RLM}ندوة 5 و6 ولاد`,
-  "ندوة 5 و6 ولاد": `${RLM}ندوة 5 و6 ولاد`,
-  "خامسة وسادسة بنات": `${RLM}5 و6 بنات`,
-  "5 و6 بنات": `${RLM}5 و6 بنات`
+  "خامسة وسادسة بنات": `${RLM}ندوة 5 و6 بنات`,
+  "5 و6 بنات": `${RLM}ندوة 5 و6 بنات`,
+  "ندوة 5 و6 بنات": `${RLM}ندوة 5 و6 بنات`
 };
 const STATUS_OPTIONS = ["قيد التنفيذ", "مؤجل", "تم"];
 
@@ -132,6 +132,7 @@ function syncStaticAgeCheckboxes() {
   const inputs = Array.from(form.querySelectorAll('input[name="ages"]'));
   if (inputs.length === 0) return;
 
+  const labels = [];
   inputs.forEach((input, idx) => {
     const targetAge = AGE_OPTIONS[idx] || normalizeAgeValue(input.value);
     if (targetAge) {
@@ -145,8 +146,37 @@ function syncStaticAgeCheckboxes() {
       } else {
         textTarget.textContent = targetAge;
       }
+      labels.push(parentLabel);
     }
   });
+
+  if (labels.length > 0) {
+    const container = labels[0].parentElement;
+    if (container) {
+      const splitIndex = Math.ceil(labels.length / 2);
+      const row1 = document.createElement("div");
+      const row2 = document.createElement("div");
+      for (const row of [row1, row2]) {
+        row.style.display = "flex";
+        row.style.flexWrap = "wrap";
+        row.style.gap = "8px";
+        row.style.width = "100%";
+        row.style.alignItems = "center";
+      }
+      container.style.display = "flex";
+      container.style.flexDirection = "column";
+      container.style.gap = "8px";
+
+      labels.forEach((lbl, index) => {
+        if (index < splitIndex) {
+          row1.append(lbl);
+        } else {
+          row2.append(lbl);
+        }
+      });
+      container.replaceChildren(row1, row2);
+    }
+  }
 }
 
 function clearPendingRenderTimer() {
