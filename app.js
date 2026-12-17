@@ -109,6 +109,57 @@ let activeTab = "active";
 let isStatusMenuOpen = false;
 let pendingRenderTimer = null;
 
+function cleanNotesPlaceholder() {
+  if (!form) return;
+  const notesField = form.elements.notes || form.querySelector('[name="notes"], #notes');
+  if (!notesField || typeof notesField.placeholder !== "string") return;
+
+  notesField.placeholder = notesField.placeholder
+    .replace(/العنوان\s*[،,]\s*/g, "")
+    .replace(/\s*[،,]\s*العنوان/g, "")
+    .trim();
+}
+
+function applyWideLayoutStyles() {
+  if (document.getElementById("wide-table-layout-style")) return;
+
+  const style = document.createElement("style");
+  style.id = "wide-table-layout-style";
+  style.textContent = `
+    .container,
+    main,
+    #app-content,
+    .card,
+    .table-wrap,
+    .table-responsive {
+      max-width: 98vw !important;
+      width: 100% !important;
+    }
+
+    table {
+      width: 100% !important;
+      table-layout: auto !important;
+      font-size: 13.5px;
+    }
+
+    th,
+    td {
+      padding: 8px 8px !important;
+      vertical-align: middle !important;
+      word-break: break-word;
+    }
+
+    th {
+      white-space: nowrap;
+    }
+
+    td {
+      white-space: normal;
+    }
+  `;
+  document.head.append(style);
+}
+
 function stripDirectionMarks(value) {
   return String(value || "").replace(/[\u200e\u200f]/g, "").trim();
 }
@@ -126,10 +177,10 @@ function formatTime12Hour(timeStr) {
   if (!timeStr || typeof timeStr !== "string") return "—";
   const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
   if (!match) return timeStr;
-  let hours = Number(match[1]);
+  const hours = Number(match[1]);
   const minutes = match[2];
   if (Number.isNaN(hours) || hours < 0 || hours > 23) return timeStr;
-  const period = hours >= 12 ? "م" : "ص";
+  const period = hours >= 12 ? "PM" : "AM";
   const hour12 = hours % 12 === 0 ? 12 : hours % 12;
   return `${RLM}${hour12}:${minutes} ${period}`;
 }
@@ -202,6 +253,7 @@ function ensureAreaInput() {
 }
 
 function ensureAreaColumnHeader() {
+  applyWideLayoutStyles();
   const tables = [
     list?.closest("table"),
     completedList?.closest("table")
@@ -393,7 +445,7 @@ function createCell(value, label = "") {
 function createAgesCell(agesList) {
   const cell = document.createElement("td");
   cell.dataset.label = "المرحلة العمرية";
-  cell.style.minWidth = "190px";
+  cell.style.minWidth = "160px";
   cell.style.whiteSpace = "normal";
 
   if (!Array.isArray(agesList) || agesList.length === 0) {
@@ -404,13 +456,13 @@ function createAgesCell(agesList) {
   const stack = document.createElement("div");
   stack.style.display = "flex";
   stack.style.flexDirection = "column";
-  stack.style.gap = "4px";
+  stack.style.gap = "3px";
   stack.style.alignItems = "flex-start";
 
   for (const age of agesList) {
     const item = document.createElement("div");
     item.textContent = formatAgeDisplay(age);
-    item.style.lineHeight = "1.4";
+    item.style.lineHeight = "1.35";
     stack.append(item);
   }
 
@@ -708,6 +760,7 @@ function updateBookingStatus(booking, newStatus, selectEl) {
 function resetForm() {
   form?.reset();
   if (form?.elements.area) form.elements.area.value = "";
+  cleanNotesPlaceholder();
   editingId = null;
   if (formTitle) formTitle.textContent = "إضافة حجز جديد";
   const submitBtn = form?.querySelector('button[type="submit"]');
@@ -720,6 +773,7 @@ function resetForm() {
 function startEditing(booking) {
   if (!isReady || !form) return;
   ensureAreaInput();
+  cleanNotesPlaceholder();
   if (activeTab !== "active") switchTab("active");
   editingId = booking.id;
   if (form.elements.church) form.elements.church.value = booking.church || "";
@@ -935,6 +989,8 @@ async function handleAuthState(user) {
   isUnlocked = true;
   if (authStatus) authStatus.hidden = true;
   if (appContent) appContent.hidden = false;
+  applyWideLayoutStyles();
+  cleanNotesPlaceholder();
   ensureAreaInput();
   ensureAreaColumnHeader();
   switchTab("active");
@@ -1114,6 +1170,8 @@ completedMonthFilter?.addEventListener("change", renderBookings);
 exportCsvBtn?.addEventListener("click", exportFilteredCsv);
 printTableBtn?.addEventListener("click", () => window.print());
 
+applyWideLayoutStyles();
+cleanNotesPlaceholder();
 ensureAreaInput();
 ensureAreaColumnHeader();
 syncStaticAgeCheckboxes();
