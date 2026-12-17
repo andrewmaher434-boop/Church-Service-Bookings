@@ -26,7 +26,6 @@ const SEMINAR_AGES = [
   "ندوة أهالي"
 ];
 const STATUS_OPTIONS = ["قيد التنفيذ", "مؤجل", "تم"];
-const CONFLICT_WINDOW_MINUTES = 180;
 
 const appContent = document.querySelector("#app-content");
 const authStatus = document.querySelector("#auth-status");
@@ -164,24 +163,13 @@ function normalizeStatus(booking) {
   return booking.completed === true ? "تم" : "قيد التنفيذ";
 }
 
-function parseTimeToMinutes(timeStr) {
-  if (typeof timeStr !== "string" || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
-  const [hours, minutes] = timeStr.split(":").map(Number);
-  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
-  return hours * 60 + minutes;
-}
-
 function findConflictingBookings(candidate) {
   if (!candidate.date) return [];
-  const candidateMinutes = parseTimeToMinutes(candidate.time);
   return bookings.filter((item) => {
     if (item.id === candidate.id) return false;
     const status = normalizeStatus(item);
     if (status === "مؤجل" || status === "تم") return false;
-    if (item.date !== candidate.date) return false;
-    const itemMinutes = parseTimeToMinutes(item.time);
-    if (candidateMinutes === null || itemMinutes === null) return true;
-    return Math.abs(candidateMinutes - itemMinutes) <= CONFLICT_WINDOW_MINUTES;
+    return item.date === candidate.date;
   });
 }
 
@@ -196,7 +184,7 @@ function hideConflictAlert() {
 function showConflictAlert(conflicts, booking, wasEditing) {
   pendingConflictBooking = booking;
   pendingConflictWasEditing = wasEditing;
-  conflictMessage.textContent = `تنبيه: يوجد ${conflicts.length} حجز قريب في نفس التاريخ (${booking.date}). راجع المواعيد قبل الحفظ:`;
+  conflictMessage.textContent = `تنبيه: يوجد ${conflicts.length} حجز في نفس التاريخ (${booking.date}). راجع المواعيد قبل الحفظ:`;
   conflictList.replaceChildren();
   for (const item of conflicts) {
     const li = document.createElement("li");
@@ -415,7 +403,10 @@ function updateBookingStatus(booking, newStatus, selectEl) {
   }
 
   const batch = firebaseModules.writeBatch(db);
-  batch.update(firebaseModules.doc(db, "bookings", booking.id), { completed });
+  batch.update(firebaseModules.doc(db, "bookings", booking.id), {
+    status: newStatus,
+    completed
+  });
   batch.set(
     firebaseModules.doc(db, "publicBookings", booking.id),
     { ...toPublicBooking(booking) },
@@ -498,6 +489,8 @@ function toStoredBooking(booking) {
     date: booking.date,
     time: booking.time,
     bookedBy: booking.bookedBy,
+    status: statusValue,
+    notes: String(booking.notes || "").trim(),
     ages: booking.ages,
     completed: statusValue === "تم",
     createdAt: booking.createdAt || firebaseModules.serverTimestamp()
