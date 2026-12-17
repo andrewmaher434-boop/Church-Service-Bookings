@@ -125,7 +125,7 @@ function normalizeAgesList(ages) {
 }
 
 function renderAgeCheckboxes() {
-  const container = form.querySelector("#ages-options") || form.querySelector(".ages-grid");
+  const container = form?.querySelector("#ages-options") || form?.querySelector(".ages-grid");
   if (!container) return;
   container.replaceChildren();
   for (const age of AGE_OPTIONS) {
@@ -154,14 +154,14 @@ function switchTab(nextTab) {
   clearPendingRenderTimer();
   activeTab = nextTab === "completed" ? "completed" : "active";
   const isCompletedTab = activeTab === "completed";
-  activeView.hidden = isCompletedTab;
-  completedView.hidden = !isCompletedTab;
-  tabActive.setAttribute("aria-selected", String(!isCompletedTab));
-  tabCompleted.setAttribute("aria-selected", String(isCompletedTab));
-  tabActive.classList.toggle("primary", !isCompletedTab);
-  tabActive.classList.toggle("secondary", isCompletedTab);
-  tabCompleted.classList.toggle("primary", isCompletedTab);
-  tabCompleted.classList.toggle("secondary", !isCompletedTab);
+  if (activeView) activeView.hidden = isCompletedTab;
+  if (completedView) completedView.hidden = !isCompletedTab;
+  tabActive?.setAttribute("aria-selected", String(!isCompletedTab));
+  tabCompleted?.setAttribute("aria-selected", String(isCompletedTab));
+  tabActive?.classList.toggle("primary", !isCompletedTab);
+  tabActive?.classList.toggle("secondary", isCompletedTab);
+  tabCompleted?.classList.toggle("primary", isCompletedTab);
+  tabCompleted?.classList.toggle("secondary", !isCompletedTab);
   renderBookings();
 }
 
@@ -175,24 +175,24 @@ function resetState() {
   isStatusMenuOpen = false;
   activeTab = "active";
   bookings = [];
-  list.replaceChildren();
-  completedList.replaceChildren();
-  count.textContent = "";
-  completedCount.textContent = "";
+  list?.replaceChildren();
+  completedList?.replaceChildren();
+  if (count) count.textContent = "";
+  if (completedCount) completedCount.textContent = "";
   resetForm();
-  search.value = "";
-  completedSearch.value = "";
+  if (search) search.value = "";
+  if (completedSearch) completedSearch.value = "";
 }
 
 function returnToLogin() {
   resetState();
-  appContent.hidden = true;
-  authStatus.hidden = false;
-  authNotice.textContent = "جارٍ التحويل إلى صفحة تسجيل الدخول...";
+  if (appContent) appContent.hidden = true;
+  if (authStatus) authStatus.hidden = false;
+  if (authNotice) authNotice.textContent = "جارٍ التحويل إلى صفحة تسجيل الدخول...";
   window.location.replace("index.html");
 }
 
-phoneInput.addEventListener("input", () => {
+phoneInput?.addEventListener("input", () => {
   const digitsOnly = phoneInput.value
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
@@ -201,11 +201,13 @@ phoneInput.addEventListener("input", () => {
 });
 
 function showNotice(message, isError = false) {
+  if (!notice) return;
   notice.textContent = message;
   notice.classList.toggle("error", isError);
 }
 
 function showConnectionStatus(message, isError = false) {
+  if (!connectionStatus) return;
   connectionStatus.textContent = message;
   connectionStatus.classList.toggle("error", isError);
 }
@@ -233,14 +235,15 @@ function findConflictingBookings(candidate) {
 }
 
 function hideConflictAlert() {
-  conflictAlert.hidden = true;
-  conflictMessage.textContent = "";
-  conflictList.replaceChildren();
+  if (conflictAlert) conflictAlert.hidden = true;
+  if (conflictMessage) conflictMessage.textContent = "";
+  conflictList?.replaceChildren();
   pendingConflictBooking = null;
   pendingConflictWasEditing = false;
 }
 
 function showConflictAlert(conflicts, booking, wasEditing) {
+  if (!conflictAlert || !conflictMessage || !conflictList) return;
   pendingConflictBooking = booking;
   pendingConflictWasEditing = wasEditing;
   conflictMessage.textContent = `تنبيه: يوجد ${conflicts.length} حجز في نفس التاريخ (${booking.date}). راجع المواعيد قبل الحفظ:`;
@@ -256,13 +259,13 @@ function showConflictAlert(conflicts, booking, wasEditing) {
 
 function setAgesSelection(values) {
   const targetSet = new Set(normalizeAgesList(values));
-  form.querySelectorAll('input[name="ages"]').forEach((input) => {
+  form?.querySelectorAll('input[name="ages"]').forEach((input) => {
     input.checked = targetSet.has(input.value);
   });
 }
 
 function getSortedBookings(items) {
-  const mode = sortOrder.value;
+  const mode = sortOrder?.value || "date-asc";
   const copy = [...items];
   if (mode === "date-asc") {
     return copy.sort((a, b) =>
@@ -282,8 +285,8 @@ function getSortedBookings(items) {
 }
 
 function getFilteredActiveBookings() {
-  const queryText = search.value.trim().toLocaleLowerCase("ar");
-  const selectedMonth = monthFilter.value;
+  const queryText = (search?.value || "").trim().toLocaleLowerCase("ar");
+  const selectedMonth = monthFilter?.value || "";
   const filtered = bookings.filter((booking) => {
     if (normalizeStatus(booking) === "تم") return false;
     const statusText = normalizeStatus(booking);
@@ -303,8 +306,8 @@ function getFilteredActiveBookings() {
 }
 
 function getFilteredCompletedBookings() {
-  const queryText = completedSearch.value.trim().toLocaleLowerCase("ar");
-  const selectedMonth = completedMonthFilter.value;
+  const queryText = (completedSearch?.value || "").trim().toLocaleLowerCase("ar");
+  const selectedMonth = completedMonthFilter?.value || "";
   const filtered = bookings.filter((booking) => {
     if (normalizeStatus(booking) !== "تم") return false;
     const agesText = normalizeAgesList(booking.ages).join("، ");
@@ -404,44 +407,54 @@ function buildRow(booking) {
 }
 
 function renderBookings() {
+  if (!list || !completedList) return;
+
   const allActive = bookings.filter((b) => normalizeStatus(b) !== "تم");
   const allCompleted = bookings.filter((b) => normalizeStatus(b) === "تم");
-  activeTabCount.textContent = String(allActive.length);
-  completedTabCount.textContent = String(allCompleted.length);
+  if (activeTabCount) activeTabCount.textContent = String(allActive.length);
+  if (completedTabCount) completedTabCount.textContent = String(allCompleted.length);
 
-  const selectedMonth = monthFilter.value;
+  const selectedMonth = monthFilter?.value || "";
   const filteredActive = getFilteredActiveBookings();
   list.replaceChildren();
-  count.textContent = selectedMonth
-    ? `${filteredActive.length} ${filteredActive.length === 1 ? "حجز" : "حجوزات"} في الشهر المحدد`
-    : `${filteredActive.length} ${filteredActive.length === 1 ? "حجز" : "حجوزات"}`;
-  emptyState.hidden = filteredActive.length !== 0;
-  emptyState.textContent = !isReady
-    ? "جارٍ تحميل الحجوزات..."
-    : filteredActive.length === 0 && selectedMonth
-      ? "لا توجد حجوزات في هذا الشهر."
-      : allActive.length === 0
-      ? "لا توجد حجوزات حالية مسجلة."
-      : "لا توجد نتائج مطابقة للبحث.";
+  if (count) {
+    count.textContent = selectedMonth
+      ? `${filteredActive.length} ${filteredActive.length === 1 ? "حجز" : "حجوزات"} في الشهر المحدد`
+      : `${filteredActive.length} ${filteredActive.length === 1 ? "حجز" : "حجوزات"}`;
+  }
+  if (emptyState) {
+    emptyState.hidden = filteredActive.length !== 0;
+    emptyState.textContent = !isReady
+      ? "جارٍ تحميل الحجوزات..."
+      : filteredActive.length === 0 && selectedMonth
+        ? "لا توجد حجوزات في هذا الشهر."
+        : allActive.length === 0
+        ? "لا توجد حجوزات حالية مسجلة."
+        : "لا توجد نتائج مطابقة للبحث.";
+  }
 
   for (const booking of filteredActive) {
     list.append(buildRow(booking));
   }
 
-  const selectedCompletedMonth = completedMonthFilter.value;
+  const selectedCompletedMonth = completedMonthFilter?.value || "";
   const filteredCompleted = getFilteredCompletedBookings();
   completedList.replaceChildren();
-  completedCount.textContent = selectedCompletedMonth
-    ? `${filteredCompleted.length} ${filteredCompleted.length === 1 ? "خدمة" : "خدمات"} منفذة في الشهر المحدد`
-    : `${filteredCompleted.length} ${filteredCompleted.length === 1 ? "خدمة" : "خدمات"} منفذة`;
-  completedEmptyState.hidden = filteredCompleted.length !== 0;
-  completedEmptyState.textContent = !isReady
-    ? "جارٍ تحميل الخدمات المنفذة..."
-    : filteredCompleted.length === 0 && selectedCompletedMonth
-      ? "لا توجد خدمات منفذة في هذا الشهر."
-      : allCompleted.length === 0
-      ? "لا توجد خدمات منفذة حتى الآن."
-      : "لا توجد نتائج مطابقة للبحث.";
+  if (completedCount) {
+    completedCount.textContent = selectedCompletedMonth
+      ? `${filteredCompleted.length} ${filteredCompleted.length === 1 ? "خدمة" : "خدمات"} منفذة في الشهر المحدد`
+      : `${filteredCompleted.length} ${filteredCompleted.length === 1 ? "خدمة" : "خدمات"} منفذة`;
+  }
+  if (completedEmptyState) {
+    completedEmptyState.hidden = filteredCompleted.length !== 0;
+    completedEmptyState.textContent = !isReady
+      ? "جارٍ تحميل الخدمات المنفذة..."
+      : filteredCompleted.length === 0 && selectedCompletedMonth
+        ? "لا توجد خدمات منفذة في هذا الشهر."
+        : allCompleted.length === 0
+        ? "لا توجد خدمات منفذة حتى الآن."
+        : "لا توجد نتائج مطابقة للبحث.";
+  }
 
   for (const booking of filteredCompleted) {
     completedList.append(buildRow(booking));
@@ -486,32 +499,34 @@ function updateBookingStatus(booking, newStatus, selectEl) {
 }
 
 function resetForm() {
-  form.reset();
+  form?.reset();
   editingId = null;
-  formTitle.textContent = "إضافة حجز جديد";
-  form.querySelector('button[type="submit"]').textContent = "حفظ الحجز";
-  cancelEdit.hidden = true;
+  if (formTitle) formTitle.textContent = "إضافة حجز جديد";
+  const submitBtn = form?.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.textContent = "حفظ الحجز";
+  if (cancelEdit) cancelEdit.hidden = true;
   hideConflictAlert();
   showNotice("");
 }
 
 function startEditing(booking) {
-  if (!isReady) return;
+  if (!isReady || !form) return;
   if (activeTab !== "active") switchTab("active");
   editingId = booking.id;
-  form.elements.church.value = booking.church || "";
-  form.elements.phone.value = booking.phone || "";
-  form.elements.date.value = booking.date || "";
-  form.elements.time.value = booking.time || "";
-  form.elements.bookedBy.value = booking.bookedBy || "";
-  form.elements.notes.value = booking.notes || "";
+  if (form.elements.church) form.elements.church.value = booking.church || "";
+  if (form.elements.phone) form.elements.phone.value = booking.phone || "";
+  if (form.elements.date) form.elements.date.value = booking.date || "";
+  if (form.elements.time) form.elements.time.value = booking.time || "";
+  if (form.elements.bookedBy) form.elements.bookedBy.value = booking.bookedBy || "";
+  if (form.elements.notes) form.elements.notes.value = booking.notes || "";
   setAgesSelection(booking.ages);
   hideConflictAlert();
-  formTitle.textContent = "تعديل الحجز";
-  form.querySelector('button[type="submit"]').textContent = "حفظ التعديلات";
-  cancelEdit.hidden = false;
+  if (formTitle) formTitle.textContent = "تعديل الحجز";
+  const submitBtn = form.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.textContent = "حفظ التعديلات";
+  if (cancelEdit) cancelEdit.hidden = false;
   showNotice("");
-  form.elements.church.focus();
+  form.elements.church?.focus();
 }
 
 function deleteBooking(id) {
@@ -698,14 +713,14 @@ async function handleAuthState(user) {
     try {
       await firebaseModules.signOut(auth);
     } catch (error) {
-      authNotice.textContent = `تعذر إنهاء جلسة الدخول القديمة: ${error.message}`;
+      if (authNotice) authNotice.textContent = `تعذر إنهاء جلسة الدخول القديمة: ${error.message}`;
     }
     returnToLogin();
     return;
   }
   isUnlocked = true;
-  authStatus.hidden = true;
-  appContent.hidden = false;
+  if (authStatus) authStatus.hidden = true;
+  if (appContent) appContent.hidden = false;
   switchTab("active");
   if (syncingUid === user.uid && unsubscribeBookings) return;
   syncingUid = user.uid;
@@ -780,17 +795,17 @@ function exportFilteredCsv() {
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  const suffix = monthFilter.value ? `-${monthFilter.value}` : "";
+  const suffix = monthFilter?.value ? `-${monthFilter.value}` : "";
   link.href = url;
   link.download = `bookings${suffix}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-tabActive.addEventListener("pointerdown", () => switchTab("active"));
-tabCompleted.addEventListener("pointerdown", () => switchTab("completed"));
+tabActive?.addEventListener("pointerdown", () => switchTab("active"));
+tabCompleted?.addEventListener("pointerdown", () => switchTab("completed"));
 
-lockButton.addEventListener("click", async () => {
+lockButton?.addEventListener("click", async () => {
   try {
     await firebaseModules.signOut(auth);
   } catch (error) {
@@ -798,21 +813,23 @@ lockButton.addEventListener("click", async () => {
   }
 });
 
-selectPrimaryBtn.addEventListener("click", () => {
+selectPrimaryBtn?.addEventListener("click", () => {
+  if (!form) return;
   const current = new Set(Array.from(form.querySelectorAll('input[name="ages"]:checked')).map((el) => el.value));
   for (const age of PRIMARY_AGES) current.add(age);
   setAgesSelection(Array.from(current));
 });
 
-selectSeminarsBtn.addEventListener("click", () => {
+selectSeminarsBtn?.addEventListener("click", () => {
+  if (!form) return;
   const current = new Set(Array.from(form.querySelectorAll('input[name="ages"]:checked')).map((el) => el.value));
   for (const age of SEMINAR_AGES) current.add(age);
   setAgesSelection(Array.from(current));
 });
 
-clearAgesBtn.addEventListener("click", () => setAgesSelection([]));
+clearAgesBtn?.addEventListener("click", () => setAgesSelection([]));
 
-confirmConflictSaveBtn.addEventListener("click", async () => {
+confirmConflictSaveBtn?.addEventListener("click", async () => {
   if (!pendingConflictBooking) return;
   const bookingToSave = pendingConflictBooking;
   const wasEditing = pendingConflictWasEditing;
@@ -820,12 +837,12 @@ confirmConflictSaveBtn.addEventListener("click", async () => {
   await commitBooking(bookingToSave, wasEditing);
 });
 
-dismissConflictBtn.addEventListener("click", () => {
+dismissConflictBtn?.addEventListener("click", () => {
   hideConflictAlert();
-  form.elements.date.focus();
+  form?.elements.date?.focus();
 });
 
-form.addEventListener("submit", async (event) => {
+form?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!isReady) {
     showNotice("انتظر حتى يتم الاتصال بقاعدة البيانات.", true);
@@ -874,18 +891,24 @@ form.addEventListener("submit", async (event) => {
   await commitBooking(booking, wasEditing);
 });
 
-cancelEdit.addEventListener("click", resetForm);
-search.addEventListener("input", renderBookings);
-monthFilter.addEventListener("change", renderBookings);
-sortOrder.addEventListener("change", renderBookings);
-completedSearch.addEventListener("input", renderBookings);
-completedMonthFilter.addEventListener("change", renderBookings);
-exportCsvBtn.addEventListener("click", exportFilteredCsv);
-printTableBtn.addEventListener("click", () => window.print());
+cancelEdit?.addEventListener("click", resetForm);
+search?.addEventListener("input", renderBookings);
+monthFilter?.addEventListener("change", renderBookings);
+sortOrder?.addEventListener("change", renderBookings);
+completedSearch?.addEventListener("input", renderBookings);
+completedMonthFilter?.addEventListener("change", renderBookings);
+exportCsvBtn?.addEventListener("click", exportFilteredCsv);
+printTableBtn?.addEventListener("click", () => window.print());
 
 renderAgeCheckboxes();
 
 async function initializeFirebase() {
+  const fallbackTimer = setTimeout(() => {
+    if (authStatus && !authStatus.hidden && authNotice) {
+      authNotice.textContent = "استغرق التحقق من تسجيل الدخول وقتًا أطول من المعتاد. افتح Console (F12) أو أعد تحميل الصفحة.";
+    }
+  }, 6000);
+
   try {
     const [appModule, authModule, firestoreModule] = await Promise.all([
       import("https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js"),
@@ -896,9 +919,15 @@ async function initializeFirebase() {
     const app = firebaseModules.initializeApp(firebaseConfig);
     auth = firebaseModules.getAuth(app);
     db = firebaseModules.getFirestore(app);
-    firebaseModules.onAuthStateChanged(auth, handleAuthState);
+    firebaseModules.onAuthStateChanged(auth, (user) => {
+      clearTimeout(fallbackTimer);
+      handleAuthState(user);
+    });
   } catch (error) {
-    authNotice.textContent = `تعذر تحميل خدمة تسجيل الدخول: ${error.message}`;
+    clearTimeout(fallbackTimer);
+    if (authNotice) {
+      authNotice.textContent = `تعذر تحميل خدمة تسجيل الدخول: ${error.message}`;
+    }
   }
 }
 
