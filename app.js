@@ -11,7 +11,7 @@ const AGE_OPTIONS = [
   `${RLM}2 ابتدائي`,
   `${RLM}3 ابتدائي`,
   `${RLM}4 ابتدائي`,
-  `${RLM}ندوات 5 و6 أولاد`,
+  `${RLM}ندوة 5 و6 ولاد`,
   `${RLM}5 و6 بنات`,
   "ندوة أهالي"
 ];
@@ -22,7 +22,7 @@ const PRIMARY_AGES = [
   `${RLM}4 ابتدائي`
 ];
 const SEMINAR_AGES = [
-  `${RLM}ندوات 5 و6 أولاد`,
+  `${RLM}ندوة 5 و6 ولاد`,
   `${RLM}5 و6 بنات`,
   "ندوة أهالي"
 ];
@@ -38,8 +38,11 @@ const AGE_ALIASES = {
   "3 ابتدائي": `${RLM}3 ابتدائي`,
   "رابعة ابتدائي": `${RLM}4 ابتدائي`,
   "4 ابتدائي": `${RLM}4 ابتدائي`,
-  "ندوات خامسة وسادسة أولاد": `${RLM}ندوات 5 و6 أولاد`,
-  "ندوات 5 و6 أولاد": `${RLM}ندوات 5 و6 أولاد`,
+  "ندوات خامسة وسادسة أولاد": `${RLM}ندوة 5 و6 ولاد`,
+  "ندوات 5 و6 أولاد": `${RLM}ندوة 5 و6 ولاد`,
+  "ندوة 5 و6 أولاد": `${RLM}ندوة 5 و6 ولاد`,
+  "ندوات 5 و6 ولاد": `${RLM}ندوة 5 و6 ولاد`,
+  "ندوة 5 و6 ولاد": `${RLM}ندوة 5 و6 ولاد`,
   "خامسة وسادسة بنات": `${RLM}5 و6 بنات`,
   "5 و6 بنات": `${RLM}5 و6 بنات`
 };
@@ -124,22 +127,26 @@ function normalizeAgesList(ages) {
   return unique;
 }
 
-function renderAgeCheckboxes() {
-  const container = form?.querySelector("#ages-options") || form?.querySelector(".ages-grid");
-  if (!container) return;
-  container.replaceChildren();
-  for (const age of AGE_OPTIONS) {
-    const label = document.createElement("label");
-    label.className = "age-option";
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.name = "ages";
-    input.value = age;
-    const span = document.createElement("span");
-    span.textContent = age;
-    label.append(input, span);
-    container.append(label);
-  }
+function syncStaticAgeCheckboxes() {
+  if (!form) return;
+  const inputs = Array.from(form.querySelectorAll('input[name="ages"]'));
+  if (inputs.length === 0) return;
+
+  inputs.forEach((input, idx) => {
+    const targetAge = AGE_OPTIONS[idx] || normalizeAgeValue(input.value);
+    if (targetAge) {
+      input.value = targetAge;
+    }
+    const parentLabel = input.closest("label");
+    if (parentLabel && targetAge) {
+      const textTarget = parentLabel.querySelector("span") || parentLabel;
+      if (textTarget === parentLabel) {
+        parentLabel.replaceChildren(input, document.createTextNode(` ${targetAge}`));
+      } else {
+        textTarget.textContent = targetAge;
+      }
+    }
+  });
 }
 
 function clearPendingRenderTimer() {
@@ -219,6 +226,34 @@ function createCell(value, label = "") {
   return cell;
 }
 
+function createAgesCell(agesList) {
+  const cell = document.createElement("td");
+  cell.dataset.label = "المرحلة العمرية";
+  cell.style.minWidth = "190px";
+  cell.style.whiteSpace = "normal";
+
+  if (!Array.isArray(agesList) || agesList.length === 0) {
+    cell.textContent = "—";
+    return cell;
+  }
+
+  const stack = document.createElement("div");
+  stack.style.display = "flex";
+  stack.style.flexDirection = "column";
+  stack.style.gap = "4px";
+  stack.style.alignItems = "flex-start";
+
+  for (const age of agesList) {
+    const item = document.createElement("div");
+    item.textContent = age;
+    item.style.lineHeight = "1.4";
+    stack.append(item);
+  }
+
+  cell.append(stack);
+  return cell;
+}
+
 function normalizeStatus(booking) {
   if (STATUS_OPTIONS.includes(booking.status)) return booking.status;
   return booking.completed === true ? "تم" : "قيد التنفيذ";
@@ -267,21 +302,18 @@ function setAgesSelection(values) {
 function getSortedBookings(items) {
   const mode = sortOrder?.value || "date-asc";
   const copy = [...items];
-  if (mode === "date-asc") {
-    return copy.sort((a, b) =>
-      (a.date || "").localeCompare(b.date || "") ||
-      (a.time || "").localeCompare(b.time || "") ||
-      (a.church || "").localeCompare(b.church || "", "ar")
-    );
-  }
   if (mode === "date-desc") {
     return copy.sort((a, b) =>
       (b.date || "").localeCompare(a.date || "") ||
-      (b.time || "").localeCompare(b.time || "") ||
+      (b.time || "").localeCompare(a.time || "") ||
       (a.church || "").localeCompare(b.church || "", "ar")
     );
   }
-  return copy;
+  return copy.sort((a, b) =>
+    (a.date || "").localeCompare(b.date || "") ||
+    (a.time || "").localeCompare(b.time || "") ||
+    (a.church || "").localeCompare(b.church || "", "ar")
+  );
 }
 
 function getFilteredActiveBookings() {
@@ -380,7 +412,7 @@ function buildRow(booking) {
     createCell(booking.date, "تاريخ الخدمة"),
     createCell(booking.time, "المعاد"),
     createCell(booking.bookedBy, "الحاجز"),
-    createCell(agesList.join("، "), "المرحلة العمرية"),
+    createAgesCell(agesList),
     statusCell,
     createCell(booking.notes, "ملاحظات")
   );
@@ -900,7 +932,7 @@ completedMonthFilter?.addEventListener("change", renderBookings);
 exportCsvBtn?.addEventListener("click", exportFilteredCsv);
 printTableBtn?.addEventListener("click", () => window.print());
 
-renderAgeCheckboxes();
+syncStaticAgeCheckboxes();
 
 async function initializeFirebase() {
   const fallbackTimer = setTimeout(() => {
