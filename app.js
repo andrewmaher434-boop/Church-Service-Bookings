@@ -4,49 +4,53 @@ const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
 const PUBLIC_SYNC_KEY = "church-service-bookings-public-synced-v2";
 const RLM = "\u200F";
+
 const AGE_OPTIONS = [
   "كيجي",
   "حضانة",
-  `${RLM}1 ابتدائي`,
-  `${RLM}2 ابتدائي`,
-  `${RLM}3 ابتدائي`,
-  `${RLM}4 ابتدائي`,
-  `${RLM}ندوة 5 و6 ولاد`,
-  `${RLM}ندوة 5 و6 بنات`,
+  "1 ابتدائي",
+  "2 ابتدائي",
+  "3 ابتدائي",
+  "4 ابتدائي",
+  "ندوة 5 و6 ولاد",
+  "ندوة 5 و6 بنات",
   "ندوة أهالي"
 ];
+
 const PRIMARY_AGES = [
-  `${RLM}1 ابتدائي`,
-  `${RLM}2 ابتدائي`,
-  `${RLM}3 ابتدائي`,
-  `${RLM}4 ابتدائي`
+  "1 ابتدائي",
+  "2 ابتدائي",
+  "3 ابتدائي",
+  "4 ابتدائي"
 ];
+
 const SEMINAR_AGES = [
-  `${RLM}ندوة 5 و6 ولاد`,
-  `${RLM}ندوة 5 و6 بنات`,
+  "ندوة 5 و6 ولاد",
+  "ندوة 5 و6 بنات",
   "ندوة أهالي"
 ];
+
 const AGE_ALIASES = {
-  "أولى ابتدائي": `${RLM}1 ابتدائي`,
-  "اولى ابتدائي": `${RLM}1 ابتدائي`,
-  "1 ابتدائي": `${RLM}1 ابتدائي`,
-  "ابتدائي ١": `${RLM}1 ابتدائي`,
-  "ثانية ابتدائي": `${RLM}2 ابتدائي`,
-  "2 ابتدائي": `${RLM}2 ابتدائي`,
-  "ابتدائي ٢": `${RLM}2 ابتدائي`,
-  "ثالثة ابتدائي": `${RLM}3 ابتدائي`,
-  "3 ابتدائي": `${RLM}3 ابتدائي`,
-  "رابعة ابتدائي": `${RLM}4 ابتدائي`,
-  "4 ابتدائي": `${RLM}4 ابتدائي`,
-  "ندوات خامسة وسادسة أولاد": `${RLM}ندوة 5 و6 ولاد`,
-  "ندوات 5 و6 أولاد": `${RLM}ندوة 5 و6 ولاد`,
-  "ندوة 5 و6 أولاد": `${RLM}ندوة 5 و6 ولاد`,
-  "ندوات 5 و6 ولاد": `${RLM}ندوة 5 و6 ولاد`,
-  "ندوة 5 و6 ولاد": `${RLM}ندوة 5 و6 ولاد`,
-  "خامسة وسادسة بنات": `${RLM}ندوة 5 و6 بنات`,
-  "5 و6 بنات": `${RLM}5 و6 بنات`,
-  "ندوة 5 و6 بنات": `${RLM}5 و6 بنات`
+  "أولى ابتدائي": "1 ابتدائي",
+  "اولى ابتدائي": "1 ابتدائي",
+  "1 ابتدائي": "1 ابتدائي",
+  "ابتدائي ١": "1 ابتدائي",
+  "ثانية ابتدائي": "2 ابتدائي",
+  "2 ابتدائي": "2 ابتدائي",
+  "ابتدائي ٢": "2 ابتدائي",
+  "ثالثة ابتدائي": "3 ابتدائي",
+  "3 ابتدائي": "3 ابتدائي",
+  "رابعة ابتدائي": "4 ابتدائي",
+  "4 ابتدائي": "4 ابتدائي",
+  "ندوات خامسة وسادسة أولاد": "ندوة 5 و6 ولاد",
+  "ندوات 5 و6 أولاد": "ندوة 5 و6 ولاد",
+  "ندوة 5 و6 أولاد": "ندوة 5 و6 ولاد",
+  "ندوات 5 و6 ولاد": "ندوة 5 و6 ولاد",
+  "خامسة وسادسة بنات": "ندوة 5 و6 بنات",
+  "5 و6 بنات": "ندوة 5 و6 بنات",
+  "ندوة 5 و6 بنات": "ندوة 5 و6 بنات"
 };
+
 const STATUS_OPTIONS = ["قيد التنفيذ", "مؤجل", "تم"];
 
 const appContent = document.querySelector("#app-content");
@@ -109,6 +113,15 @@ function stripDirectionMarks(value) {
   return String(value || "").replace(/[\u200e\u200f]/g, "").trim();
 }
 
+function formatAgeDisplay(age) {
+  const normalized = normalizeAgeValue(age);
+  if (!normalized) return String(age || "");
+  if (/[0-9٠-٩]/.test(normalized)) {
+    return `${RLM}${normalized}`;
+  }
+  return normalized;
+}
+
 function normalizeAgeValue(age) {
   if (typeof age !== "string") return "";
   const cleaned = stripDirectionMarks(age);
@@ -134,6 +147,7 @@ function ensureAreaInput() {
   const wrapper = document.createElement("div");
   wrapper.className = "field area-field";
   wrapper.style.marginTop = "10px";
+  wrapper.style.marginBottom = "10px";
 
   const label = document.createElement("label");
   label.setAttribute("for", "area");
@@ -147,12 +161,28 @@ function ensureAreaInput() {
 
   wrapper.append(label, input);
 
-  const agesSection = form.querySelector('input[name="ages"]')?.closest("fieldset, .ages-box, .field, div");
+  const firstAgeInput = form.querySelector('input[name="ages"]');
+  let agesSection = null;
+
+  if (firstAgeInput) {
+    let curr = firstAgeInput.parentElement;
+    while (curr && curr !== form) {
+      if (curr.parentElement === form) {
+        agesSection = curr;
+        break;
+      }
+      curr = curr.parentElement;
+    }
+  }
+
   if (agesSection && agesSection.parentElement === form) {
     form.insertBefore(wrapper, agesSection);
   } else {
     const submitBtn = form.querySelector('button[type="submit"]');
-    if (submitBtn && submitBtn.parentElement === form) {
+    const actionsContainer = submitBtn?.closest("div");
+    if (actionsContainer && actionsContainer.parentElement === form) {
+      form.insertBefore(wrapper, actionsContainer);
+    } else if (submitBtn && submitBtn.parentElement === form) {
       form.insertBefore(wrapper, submitBtn);
     } else {
       form.append(wrapper);
@@ -198,11 +228,12 @@ function syncStaticAgeCheckboxes() {
     }
     const parentLabel = input.closest("label");
     if (parentLabel && targetAge) {
+      const displayText = formatAgeDisplay(targetAge);
       const textTarget = parentLabel.querySelector("span") || parentLabel;
       if (textTarget === parentLabel) {
-        parentLabel.replaceChildren(input, document.createTextNode(` ${targetAge}`));
+        parentLabel.replaceChildren(input, document.createTextNode(` ${displayText}`));
       } else {
-        textTarget.textContent = targetAge;
+        textTarget.textContent = displayText;
       }
       labels.push(parentLabel);
     }
@@ -333,7 +364,7 @@ function createAgesCell(agesList) {
 
   for (const age of agesList) {
     const item = document.createElement("div");
-    item.textContent = age;
+    item.textContent = formatAgeDisplay(age);
     item.style.lineHeight = "1.4";
     stack.append(item);
   }
@@ -416,7 +447,7 @@ function getFilteredActiveBookings() {
   const filtered = bookings.filter((booking) => {
     if (normalizeStatus(booking) === "تم") return false;
     const statusText = normalizeStatus(booking);
-    const agesText = normalizeAgesList(booking.ages).join("، ");
+    const agesText = normalizeAgesList(booking.ages).map(formatAgeDisplay).join("، ");
     const matchesSearch = !queryText || [
       booking.church,
       booking.area || "",
@@ -437,7 +468,7 @@ function getFilteredCompletedBookings() {
   const selectedMonth = completedMonthFilter?.value || "";
   const filtered = bookings.filter((booking) => {
     if (normalizeStatus(booking) !== "تم") return false;
-    const agesText = normalizeAgesList(booking.ages).join("، ");
+    const agesText = normalizeAgesList(booking.ages).map(formatAgeDisplay).join("، ");
     const matchesSearch = !queryText || [
       booking.church,
       booking.area || "",
@@ -926,7 +957,7 @@ function exportFilteredCsv() {
       item.date || "",
       item.time || "",
       item.bookedBy || "",
-      normalizeAgesList(item.ages).join("، "),
+      normalizeAgesList(item.ages).map(formatAgeDisplay).join("، "),
       normalizeStatus(item),
       item.notes || ""
     ])
