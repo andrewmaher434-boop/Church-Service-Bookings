@@ -122,6 +122,18 @@ function formatAgeDisplay(age) {
   return normalized;
 }
 
+function formatTime12Hour(timeStr) {
+  if (!timeStr || typeof timeStr !== "string") return "—";
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return timeStr;
+  let hours = Number(match[1]);
+  const minutes = match[2];
+  if (Number.isNaN(hours) || hours < 0 || hours > 23) return timeStr;
+  const period = hours >= 12 ? "م" : "ص";
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${RLM}${hour12}:${minutes} ${period}`;
+}
+
 function normalizeAgeValue(age) {
   if (typeof age !== "string") return "";
   const cleaned = stripDirectionMarks(age);
@@ -141,52 +153,51 @@ function normalizeAgesList(ages) {
   return unique;
 }
 
-function ensureAreaInput() {
-  if (!form || form.elements.area) return;
-
-  const wrapper = document.createElement("div");
-  wrapper.className = "field area-field";
-  wrapper.style.marginTop = "10px";
-  wrapper.style.marginBottom = "10px";
-
-  const label = document.createElement("label");
-  label.setAttribute("for", "area");
-  label.textContent = "المنطقة أو العنوان";
-
-  const input = document.createElement("input");
-  input.type = "text";
-  input.id = "area";
-  input.name = "area";
-  input.placeholder = "مثال: شبرامنت، الهرم، شارع كذا...";
-
-  wrapper.append(label, input);
-
+function findAgesContainerBox() {
+  if (!form) return null;
   const firstAgeInput = form.querySelector('input[name="ages"]');
-  let agesSection = null;
+  if (!firstAgeInput) return null;
 
-  if (firstAgeInput) {
-    let curr = firstAgeInput.parentElement;
-    while (curr && curr !== form) {
-      if (curr.parentElement === form) {
-        agesSection = curr;
-        break;
-      }
-      curr = curr.parentElement;
+  let curr = firstAgeInput.parentElement;
+  while (curr && curr !== form) {
+    if (curr.parentElement === form) {
+      return curr;
     }
+    curr = curr.parentElement;
+  }
+  return firstAgeInput.parentElement;
+}
+
+function ensureAreaInput() {
+  if (!form) return;
+
+  let wrapper = form.querySelector(".area-field");
+  if (!wrapper) {
+    wrapper = document.createElement("div");
+    wrapper.className = "field area-field";
+    wrapper.style.marginTop = "10px";
+    wrapper.style.marginBottom = "10px";
+
+    const label = document.createElement("label");
+    label.setAttribute("for", "area");
+    label.textContent = "المنطقة أو العنوان";
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.id = "area";
+    input.name = "area";
+    input.placeholder = "مثال: شبرامنت، الهرم، شارع كذا...";
+
+    wrapper.append(label, input);
   }
 
-  if (agesSection && agesSection.parentElement === form) {
-    form.insertBefore(wrapper, agesSection);
-  } else {
-    const submitBtn = form.querySelector('button[type="submit"]');
-    const actionsContainer = submitBtn?.closest("div");
-    if (actionsContainer && actionsContainer.parentElement === form) {
-      form.insertBefore(wrapper, actionsContainer);
-    } else if (submitBtn && submitBtn.parentElement === form) {
-      form.insertBefore(wrapper, submitBtn);
-    } else {
-      form.append(wrapper);
+  const agesBox = findAgesContainerBox();
+  if (agesBox && agesBox.parentElement === form) {
+    if (wrapper.nextSibling !== agesBox) {
+      form.insertBefore(wrapper, agesBox);
     }
+  } else if (!wrapper.parentElement) {
+    form.append(wrapper);
   }
 }
 
@@ -266,6 +277,40 @@ function syncStaticAgeCheckboxes() {
       container.replaceChildren(row1, row2);
     }
   }
+}
+
+function selectAllSeminars() {
+  if (!form) return;
+  const seminarCleaned = new Set(SEMINAR_AGES.map((a) => stripDirectionMarks(a)));
+  form.querySelectorAll('input[name="ages"]').forEach((input) => {
+    const cleanedVal = stripDirectionMarks(input.value);
+    const labelText = stripDirectionMarks(input.closest("label")?.textContent || "");
+    if (
+      seminarCleaned.has(cleanedVal) ||
+      seminarCleaned.has(labelText) ||
+      cleanedVal.includes("ندوة") ||
+      labelText.includes("ندوة")
+    ) {
+      input.checked = true;
+    }
+  });
+}
+
+function selectAllPrimary() {
+  if (!form) return;
+  const primaryCleaned = new Set(PRIMARY_AGES.map((a) => stripDirectionMarks(a)));
+  form.querySelectorAll('input[name="ages"]').forEach((input) => {
+    const cleanedVal = stripDirectionMarks(input.value);
+    const labelText = stripDirectionMarks(input.closest("label")?.textContent || "");
+    if (
+      primaryCleaned.has(cleanedVal) ||
+      primaryCleaned.has(labelText) ||
+      cleanedVal.includes("ابتدائي") ||
+      labelText.includes("ابتدائي")
+    ) {
+      input.checked = true;
+    }
+  });
 }
 
 function clearPendingRenderTimer() {
@@ -404,7 +449,7 @@ function showConflictAlert(conflicts, booking, wasEditing) {
   conflictList.replaceChildren();
   for (const item of conflicts) {
     const li = document.createElement("li");
-    li.textContent = `${item.church} — الساعة ${item.time || "غير محدد"} (${normalizeStatus(item)})`;
+    li.textContent = `${item.church} — الساعة ${formatTime12Hour(item.time)} (${normalizeStatus(item)})`;
     conflictList.append(li);
   }
   conflictAlert.hidden = false;
@@ -539,7 +584,7 @@ function buildRow(booking) {
     createCell(booking.area, "المنطقة / العنوان"),
     createCell(booking.phone, "التليفون"),
     createCell(booking.date, "تاريخ الخدمة"),
-    createCell(booking.time, "المعاد"),
+    createCell(formatTime12Hour(booking.time), "المعاد"),
     createCell(booking.bookedBy, "الحاجز"),
     createAgesCell(agesList),
     statusCell,
@@ -955,7 +1000,7 @@ function exportFilteredCsv() {
       item.area || "",
       item.phone || "",
       item.date || "",
-      item.time || "",
+      formatTime12Hour(item.time),
       item.bookedBy || "",
       normalizeAgesList(item.ages).map(formatAgeDisplay).join("، "),
       normalizeStatus(item),
@@ -987,17 +1032,11 @@ lockButton?.addEventListener("click", async () => {
 });
 
 selectPrimaryBtn?.addEventListener("click", () => {
-  if (!form) return;
-  const current = new Set(Array.from(form.querySelectorAll('input[name="ages"]:checked')).map((el) => el.value));
-  for (const age of PRIMARY_AGES) current.add(age);
-  setAgesSelection(Array.from(current));
+  selectAllPrimary();
 });
 
 selectSeminarsBtn?.addEventListener("click", () => {
-  if (!form) return;
-  const current = new Set(Array.from(form.querySelectorAll('input[name="ages"]:checked')).map((el) => el.value));
-  for (const age of SEMINAR_AGES) current.add(age);
-  setAgesSelection(Array.from(current));
+  selectAllSeminars();
 });
 
 clearAgesBtn?.addEventListener("click", () => setAgesSelection([]));
