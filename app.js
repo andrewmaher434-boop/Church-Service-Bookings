@@ -506,18 +506,29 @@ function normalizeStatus(booking) {
   return booking.completed === true ? "تم" : "قيد التنفيذ";
 }
 
+function normalizeDateKey(dateStr) {
+  return String(dateStr || "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .trim();
+}
+
 function findConflictingBookings(candidate) {
-  if (!candidate.date) return [];
+  const candidateDate = normalizeDateKey(candidate.date);
+  if (!candidateDate) return [];
   return bookings.filter((item) => {
     if (item.id === candidate.id) return false;
     const status = normalizeStatus(item);
     if (status === "مؤجل" || status === "تم") return false;
-    return item.date === candidate.date;
+    return normalizeDateKey(item.date) === candidateDate;
   });
 }
 
 function hideConflictAlert() {
-  if (conflictAlert) conflictAlert.hidden = true;
+  if (conflictAlert) {
+    conflictAlert.hidden = true;
+    conflictAlert.style.display = "";
+  }
   if (conflictMessage) conflictMessage.textContent = "";
   conflictList?.replaceChildren();
   pendingConflictBooking = null;
@@ -528,7 +539,8 @@ function showConflictAlert(conflicts, booking, wasEditing) {
   if (!conflictAlert || !conflictMessage || !conflictList) return;
   pendingConflictBooking = booking;
   pendingConflictWasEditing = wasEditing;
-  conflictMessage.textContent = `تنبيه: يوجد ${conflicts.length} حجز في نفس التاريخ (${booking.date}). راجع المواعيد قبل الحفظ:`;
+  const formattedDate = normalizeDateKey(booking.date);
+  conflictMessage.textContent = `تنبيه: يوجد ${conflicts.length} حجز في نفس التاريخ (${formattedDate}). راجع المواعيد قبل الحفظ:`;
   conflictList.replaceChildren();
   for (const item of conflicts) {
     const li = document.createElement("li");
@@ -536,7 +548,8 @@ function showConflictAlert(conflicts, booking, wasEditing) {
     conflictList.append(li);
   }
   conflictAlert.hidden = false;
-  conflictAlert.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  conflictAlert.style.display = "block";
+  conflictAlert.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function setAgesSelection(values) {
