@@ -14,18 +14,33 @@ function createCell(value) {
 }
 
 function showStatus(message, isError = false) {
+  if (!statusEl) return;
   statusEl.textContent = message;
   statusEl.classList.toggle("error", isError);
 }
 
 function formatTime12Hour(timeStr) {
   if (!timeStr || typeof timeStr !== "string") return "—";
-  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return timeStr;
-  const hours = Number(match[1]);
+  const cleaned = timeStr
+    .replace(/[\u200e\u200f]/g, "")
+    .replace(/\bAM\b/gi, "ص")
+    .replace(/\bPM\b/gi, "م")
+    .trim();
+
+  const match = cleaned.match(/^(\d{1,2}):(\d{2})(?:\s*(ص|م))?$/);
+  if (!match) return cleaned || "—";
+
+  let hours = Number(match[1]);
   const minutes = match[2];
-  if (Number.isNaN(hours) || hours < 0 || hours > 23) return timeStr;
-  const period = hours >= 12 ? "م" : "ص";
+  const explicitPeriod = match[3] || "";
+
+  if (Number.isNaN(hours) || hours < 0 || hours > 23) return cleaned;
+
+  let period = explicitPeriod;
+  if (!period) {
+    period = hours >= 12 ? "م" : "ص";
+  }
+
   const hour12 = hours % 12 === 0 ? 12 : hours % 12;
   return `${RLM}${hour12}:${minutes} ${period}`;
 }
@@ -68,7 +83,7 @@ async function loadPublicBookings() {
       firestoreModule.collection(db, "publicBookings")
     );
     bookings = snapshot.docs
-      .map((bookingDoc) => bookingDoc.data())
+      .map((bookingDoc) => ({ id: bookingDoc.id, ...bookingDoc.data() }))
       .filter((booking) => booking.completed !== true)
       .sort((first, second) =>
         (first.date || "").localeCompare(second.date || "") ||
@@ -84,14 +99,16 @@ async function loadPublicBookings() {
 
 function renderBookings() {
   ensureTableHeaders();
-  const selectedMonth = monthFilter.value;
+  const selectedMonth = monthFilter?.value || "";
   const filtered = bookings.filter((booking) =>
     !selectedMonth || (booking.date && booking.date.slice(5, 7) === selectedMonth)
   );
   listEl.replaceChildren();
-  countEl.textContent = selectedMonth
-    ? `${filtered.length} ${filtered.length === 1 ? "خدمة" : "خدمات"} في الشهر المحدد`
-    : `${filtered.length} ${filtered.length === 1 ? "خدمة" : "خدمات"}`;
+  if (countEl) {
+    countEl.textContent = selectedMonth
+      ? `${filtered.length} ${filtered.length === 1 ? "خدمة" : "خدمات"} في الشهر المحدد`
+      : `${filtered.length} ${filtered.length === 1 ? "خدمة" : "خدمات"}`;
+  }
   if (filtered.length === 0) {
     showStatus(selectedMonth
       ? "لا توجد خدمات محجوزة في هذا الشهر."
@@ -115,5 +132,5 @@ function renderBookings() {
   showStatus("الخدمات المحجوزة مرتبة حسب التاريخ والميعاد.");
 }
 
-monthFilter.addEventListener("change", renderBookings);
+monthFilter?.addEventListener("change", renderBookings);
 loadPublicBookings();
