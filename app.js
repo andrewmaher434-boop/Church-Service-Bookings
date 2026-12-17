@@ -42,9 +42,10 @@ const AGE_ALIASES = {
   "ندوات 5 و6 أولاد": `${RLM}ندوة 5 و6 ولاد`,
   "ندوة 5 و6 أولاد": `${RLM}ندوة 5 و6 ولاد`,
   "ندوات 5 و6 ولاد": `${RLM}ندوة 5 و6 ولاد`,
+  "ندوة 5 و6 ولاد": `${RLM}ندوة 5 و6 ولاد`,
   "خامسة وسادسة بنات": `${RLM}ندوة 5 و6 بنات`,
-  "5 و6 بنات": `${RLM}ندوة 5 و6 بنات`,
-  "ندوة 5 و6 بنات": `${RLM}ندوة 5 و6 بنات`
+  "5 و6 بنات": `${RLM}5 و6 بنات`,
+  "ندوة 5 و6 بنات": `${RLM}5 و6 بنات`
 };
 const STATUS_OPTIONS = ["قيد التنفيذ", "مؤجل", "تم"];
 
@@ -125,6 +126,63 @@ function normalizeAgesList(ages) {
     }
   }
   return unique;
+}
+
+function ensureAreaInput() {
+  if (!form || form.elements.area) return;
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "field area-field";
+  wrapper.style.marginTop = "10px";
+
+  const label = document.createElement("label");
+  label.setAttribute("for", "area");
+  label.textContent = "المنطقة أو العنوان";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = "area";
+  input.name = "area";
+  input.placeholder = "مثال: شبرامنت، الهرم، شارع كذا...";
+
+  wrapper.append(label, input);
+
+  const agesSection = form.querySelector('input[name="ages"]')?.closest("fieldset, .ages-box, .field, div");
+  if (agesSection && agesSection.parentElement === form) {
+    form.insertBefore(wrapper, agesSection);
+  } else {
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn && submitBtn.parentElement === form) {
+      form.insertBefore(wrapper, submitBtn);
+    } else {
+      form.append(wrapper);
+    }
+  }
+}
+
+function ensureAreaColumnHeader() {
+  const tables = [
+    list?.closest("table"),
+    completedList?.closest("table")
+  ].filter(Boolean);
+
+  for (const table of tables) {
+    const headerRow = table.querySelector("thead tr");
+    if (!headerRow) continue;
+    if (headerRow.querySelector('th[data-col="area"]')) continue;
+
+    const areaTh = document.createElement("th");
+    areaTh.dataset.col = "area";
+    areaTh.textContent = "المنطقة / العنوان";
+
+    const cells = Array.from(headerRow.children);
+    const churchTh = cells.find((th) => th.textContent.trim().includes("الكنيسة"));
+    if (churchTh && churchTh.nextSibling) {
+      headerRow.insertBefore(areaTh, churchTh.nextSibling);
+    } else {
+      headerRow.append(areaTh);
+    }
+  }
 }
 
 function syncStaticAgeCheckboxes() {
@@ -323,9 +381,15 @@ function showConflictAlert(conflicts, booking, wasEditing) {
 }
 
 function setAgesSelection(values) {
-  const targetSet = new Set(normalizeAgesList(values));
+  const normalizedValues = normalizeAgesList(values);
+  const cleanedSet = new Set(normalizedValues.map((v) => stripDirectionMarks(v)));
   form?.querySelectorAll('input[name="ages"]').forEach((input) => {
-    input.checked = targetSet.has(input.value);
+    const cleanedInputValue = stripDirectionMarks(input.value);
+    const normalizedInputValue = normalizeAgeValue(input.value);
+    input.checked =
+      normalizedValues.includes(input.value) ||
+      (normalizedInputValue && normalizedValues.includes(normalizedInputValue)) ||
+      (cleanedInputValue && cleanedSet.has(cleanedInputValue));
   });
 }
 
@@ -355,6 +419,7 @@ function getFilteredActiveBookings() {
     const agesText = normalizeAgesList(booking.ages).join("، ");
     const matchesSearch = !queryText || [
       booking.church,
+      booking.area || "",
       booking.phone,
       booking.bookedBy,
       booking.notes || "",
@@ -375,6 +440,7 @@ function getFilteredCompletedBookings() {
     const agesText = normalizeAgesList(booking.ages).join("، ");
     const matchesSearch = !queryText || [
       booking.church,
+      booking.area || "",
       booking.phone,
       booking.bookedBy,
       booking.notes || "",
@@ -387,6 +453,7 @@ function getFilteredCompletedBookings() {
 }
 
 function buildRow(booking) {
+  ensureAreaColumnHeader();
   const statusValue = normalizeStatus(booking);
   const agesList = normalizeAgesList(booking.ages);
   const row = document.createElement("tr");
@@ -438,6 +505,7 @@ function buildRow(booking) {
 
   row.append(
     churchCell,
+    createCell(booking.area, "المنطقة / العنوان"),
     createCell(booking.phone, "التليفون"),
     createCell(booking.date, "تاريخ الخدمة"),
     createCell(booking.time, "المعاد"),
@@ -469,6 +537,7 @@ function buildRow(booking) {
 }
 
 function renderBookings() {
+  ensureAreaColumnHeader();
   if (!list || !completedList) return;
 
   const allActive = bookings.filter((b) => normalizeStatus(b) !== "تم");
@@ -562,6 +631,7 @@ function updateBookingStatus(booking, newStatus, selectEl) {
 
 function resetForm() {
   form?.reset();
+  if (form?.elements.area) form.elements.area.value = "";
   editingId = null;
   if (formTitle) formTitle.textContent = "إضافة حجز جديد";
   const submitBtn = form?.querySelector('button[type="submit"]');
@@ -573,9 +643,11 @@ function resetForm() {
 
 function startEditing(booking) {
   if (!isReady || !form) return;
+  ensureAreaInput();
   if (activeTab !== "active") switchTab("active");
   editingId = booking.id;
   if (form.elements.church) form.elements.church.value = booking.church || "";
+  if (form.elements.area) form.elements.area.value = booking.area || "";
   if (form.elements.phone) form.elements.phone.value = booking.phone || "";
   if (form.elements.date) form.elements.date.value = booking.date || "";
   if (form.elements.time) form.elements.time.value = booking.time || "";
@@ -627,6 +699,7 @@ function toStoredBooking(booking) {
   return {
     id: booking.id,
     church: booking.church,
+    area: String(booking.area || "").trim(),
     phone: booking.phone,
     date: booking.date,
     time: booking.time,
@@ -653,6 +726,7 @@ function normalizeLegacyBooking(booking) {
   const normalized = {
     id,
     church: booking.church,
+    area: typeof booking.area === "string" ? booking.area : "",
     phone: booking.phone,
     date: booking.date,
     time: booking.time,
@@ -739,9 +813,11 @@ function watchBookings() {
         ? raw.status
         : prev?.status || (raw.completed === true ? "تم" : "قيد التنفيذ");
       const notes = typeof raw.notes === "string" ? raw.notes : (prev?.notes || "");
+      const area = typeof raw.area === "string" ? raw.area : (prev?.area || "");
       return {
         ...raw,
         id: bookingDoc.id,
+        area,
         status,
         notes,
         ages: normalizeAgesList(raw.ages || prev?.ages)
@@ -783,6 +859,8 @@ async function handleAuthState(user) {
   isUnlocked = true;
   if (authStatus) authStatus.hidden = true;
   if (appContent) appContent.hidden = false;
+  ensureAreaInput();
+  ensureAreaColumnHeader();
   switchTab("active");
   if (syncingUid === user.uid && unsubscribeBookings) return;
   syncingUid = user.uid;
@@ -830,6 +908,7 @@ function exportFilteredCsv() {
   const rows = getFilteredActiveBookings();
   const headers = [
     "الكنيسة",
+    "المنطقة / العنوان",
     "التليفون",
     "تاريخ الخدمة",
     "المعاد",
@@ -842,6 +921,7 @@ function exportFilteredCsv() {
     headers,
     ...rows.map((item) => [
       item.church || "",
+      item.area || "",
       item.phone || "",
       item.date || "",
       item.time || "",
@@ -910,6 +990,7 @@ form?.addEventListener("submit", async (event) => {
     showNotice("انتظر حتى يتم الاتصال بقاعدة البيانات.", true);
     return;
   }
+  ensureAreaInput();
   const data = new FormData(form);
   const ages = normalizeAgesList(data.getAll("ages"));
   if (ages.length === 0) {
@@ -929,6 +1010,7 @@ form?.addEventListener("submit", async (event) => {
   const booking = {
     id: editingId || firebaseModules.doc(firebaseModules.collection(db, "bookings")).id,
     church: String(data.get("church") || "").trim(),
+    area: String(form.elements.area?.value ?? data.get("area") ?? "").trim(),
     phone: String(data.get("phone") || "").trim(),
     date: String(data.get("date") || ""),
     time: String(data.get("time") || ""),
@@ -962,6 +1044,8 @@ completedMonthFilter?.addEventListener("change", renderBookings);
 exportCsvBtn?.addEventListener("click", exportFilteredCsv);
 printTableBtn?.addEventListener("click", () => window.print());
 
+ensureAreaInput();
+ensureAreaColumnHeader();
 syncStaticAgeCheckboxes();
 
 async function initializeFirebase() {
