@@ -215,7 +215,7 @@ function getSortedBookings(items) {
   if (mode === "date-desc") {
     return copy.sort((a, b) =>
       (b.date || "").localeCompare(a.date || "") ||
-      (b.time || "").localeCompare(a.time || "") ||
+      (b.time || "").localeCompare(b.time || "") ||
       (a.church || "").localeCompare(b.church || "", "ar")
     );
   }
@@ -403,10 +403,11 @@ function updateBookingStatus(booking, newStatus, selectEl) {
   }
 
   const batch = firebaseModules.writeBatch(db);
-  batch.update(firebaseModules.doc(db, "bookings", booking.id), {
-    status: newStatus,
-    completed
-  });
+  batch.set(
+    firebaseModules.doc(db, "bookings", booking.id),
+    { status: newStatus, completed },
+    { merge: true }
+  );
   batch.set(
     firebaseModules.doc(db, "publicBookings", booking.id),
     { ...toPublicBooking(booking) },
