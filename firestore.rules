@@ -14,7 +14,7 @@ service cloud.firestore {
         'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt'
       ])
       && request.resource.data.keys().hasOnly([
-        'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'ages', 'createdAt', 'completed'
+        'id', 'church', 'phone', 'date', 'time', 'bookedBy', 'status', 'notes', 'ages', 'createdAt', 'completed'
       ])
       && request.resource.data.id == bookingId
       && request.resource.data.church is string
@@ -29,6 +29,14 @@ service cloud.firestore {
       && request.resource.data.bookedBy is string
       && request.resource.data.bookedBy.size() > 0
       && request.resource.data.bookedBy.size() <= 200
+      && (!('status' in request.resource.data) || (
+        request.resource.data.status is string
+        && request.resource.data.status in ['قيد التنفيذ', 'مؤجل', 'تم']
+      ))
+      && (!('notes' in request.resource.data) || (
+        request.resource.data.notes is string
+        && request.resource.data.notes.size() <= 400
+      ))
       && request.resource.data.ages is list
       && request.resource.data.ages.size() > 0
       && request.resource.data.ages.size() <= 9
