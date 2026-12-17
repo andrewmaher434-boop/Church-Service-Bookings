@@ -4,17 +4,56 @@ const statusEl = document.querySelector("#visitor-status");
 const countEl = document.querySelector("#visitor-booking-count");
 const listEl = document.querySelector("#visitor-booking-list");
 const monthFilter = document.querySelector("#visitor-month-filter");
+const RLM = "\u200F";
 let bookings = [];
 
 function createCell(value) {
   const cell = document.createElement("td");
-  cell.textContent = value || "—";
+  cell.textContent = value && String(value).trim() ? String(value).trim() : "—";
   return cell;
 }
 
 function showStatus(message, isError = false) {
   statusEl.textContent = message;
   statusEl.classList.toggle("error", isError);
+}
+
+function formatTime12Hour(timeStr) {
+  if (!timeStr || typeof timeStr !== "string") return "—";
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return timeStr;
+  const hours = Number(match[1]);
+  const minutes = match[2];
+  if (Number.isNaN(hours) || hours < 0 || hours > 23) return timeStr;
+  const period = hours >= 12 ? "م" : "ص";
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${RLM}${hour12}:${minutes} ${period}`;
+}
+
+function ensureTableHeaders() {
+  const table = listEl?.closest("table");
+  const headerRow = table?.querySelector("thead tr");
+  if (!headerRow) return;
+
+  if (!headerRow.querySelector('th[data-col="area"]')) {
+    const areaTh = document.createElement("th");
+    areaTh.dataset.col = "area";
+    areaTh.textContent = "المنطقة / العنوان";
+    const cells = Array.from(headerRow.children);
+    const churchTh = cells.find((th) => th.textContent.trim().includes("الكنيسة"));
+    if (churchTh && churchTh.nextSibling) {
+      headerRow.insertBefore(areaTh, churchTh.nextSibling);
+    } else {
+      headerRow.append(areaTh);
+    }
+  }
+
+  if (!headerRow.querySelector('th[data-col="notes"]')) {
+    const notesTh = document.createElement("th");
+    notesTh.dataset.col = "notes";
+    notesTh.textContent = "الملاحظات";
+    headerRow.append(notesTh);
+  }
 }
 
 async function loadPublicBookings() {
@@ -44,6 +83,7 @@ async function loadPublicBookings() {
 }
 
 function renderBookings() {
+  ensureTableHeaders();
   const selectedMonth = monthFilter.value;
   const filtered = bookings.filter((booking) =>
     !selectedMonth || (booking.date && booking.date.slice(5, 7) === selectedMonth)
@@ -61,12 +101,14 @@ function renderBookings() {
 
   for (const booking of filtered) {
     const row = document.createElement("tr");
-    const churchCell = createCell(booking.church);
+    const agesText = Array.isArray(booking.ages) ? booking.ages.join("، ") : "";
     row.append(
-      churchCell,
+      createCell(booking.church),
+      createCell(booking.area),
       createCell(booking.date),
-      createCell(booking.time),
-      createCell(Array.isArray(booking.ages) ? booking.ages.join("، ") : "")
+      createCell(formatTime12Hour(booking.time)),
+      createCell(agesText),
+      createCell(booking.notes)
     );
     listEl.append(row);
   }
