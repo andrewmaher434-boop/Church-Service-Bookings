@@ -54,6 +54,7 @@ service cloud.firestore {
         'ندوات 5 و6 أولاد',
         'ندوة 5 و6 ولاد',
         '5 و6 بنات',
+        'ندوة 5 و6 بنات',
         '\u200F1 ابتدائي',
         '\u200F2 ابتدائي',
         '\u200F3 ابتدائي',
@@ -61,6 +62,7 @@ service cloud.firestore {
         '\u200Fندوات 5 و6 أولاد',
         '\u200Fندوة 5 و6 ولاد',
         '\u200F5 و6 بنات',
+        '\u200Fندوة 5 و6 بنات',
         'ندوة أهالي'
       ])
       && (!('completed' in request.resource.data) || request.resource.data.completed is bool)
@@ -95,6 +97,7 @@ service cloud.firestore {
         'ندوات 5 و6 أولاد',
         'ندوة 5 و6 ولاد',
         '5 و6 بنات',
+        'ندوة 5 و6 بنات',
         '\u200F1 ابتدائي',
         '\u200F2 ابتدائي',
         '\u200F3 ابتدائي',
@@ -102,6 +105,7 @@ service cloud.firestore {
         '\u200Fندوات 5 و6 أولاد',
         '\u200Fندوة 5 و6 ولاد',
         '\u200F5 و6 بنات',
+        '\u200Fندوة 5 و6 بنات',
         'ندوة أهالي'
       ])
       && (!('completed' in request.resource.data) || request.resource.data.completed is bool);
