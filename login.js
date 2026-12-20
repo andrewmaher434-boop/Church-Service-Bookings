@@ -1,4 +1,4 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import {
   getAuth,
   signInWithEmailAndPassword,
@@ -13,27 +13,39 @@ import {
   setDoc
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
-// ضع firebaseConfig الخاص بالمشروع الثاني هنا
-const firebaseConfig = {};
-const ADMIN_EMAIL = 'andrewmaher434@gmail.com';
-const DASHBOARD_URL = 'index.html';
+let firebaseConfig = null;
+try {
+  const cfgMod = await import('./firebase-config.js');
+  firebaseConfig = cfgMod.firebaseConfig || cfgMod.default || null;
+} catch (e) {
+  console.error('Failed to load firebase-config.js:', e);
+}
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+const ADMIN_EMAIL = 'andrewmaher434@gmail.com';
+const DASHBOARD_URL = './bookings.html';
 
 const $ = (id) => document.getElementById(id);
 const normEmail = (v) => String(v || '').trim().toLowerCase();
 const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normEmail(v));
 
-let redirected = false;
-let resetCooldownTimer = null;
-
 function setNotice(text, isError = false) {
   const el = $('login-notice');
+  if (!el) return;
   el.textContent = text;
   el.classList.toggle('error', isError);
 }
+
+if (!firebaseConfig || !firebaseConfig.apiKey) {
+  setNotice('خطأ في إعدادات Firebase: تأكد من تصدير firebaseConfig في firebase-config.js.', true);
+  throw new Error('Missing firebaseConfig');
+}
+
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let redirected = false;
+let resetCooldownTimer = null;
 
 function mapAuthError(e) {
   const map = {
@@ -100,6 +112,7 @@ $('login-form').addEventListener('submit', async (e) => {
     return;
   }
   setBusy(true);
+  setNotice('جارٍ تسجيل الدخول...', false);
   try {
     const cred = await signInWithEmailAndPassword(auth, email, password);
     const role = await resolveRole(cred.user);
@@ -111,6 +124,7 @@ $('login-form').addEventListener('submit', async (e) => {
     redirected = true;
     window.location.replace(DASHBOARD_URL);
   } catch (err) {
+    console.error('Login error:', err);
     setNotice(mapAuthError(err), true);
   } finally {
     setBusy(false);
