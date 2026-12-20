@@ -1,146 +1,189 @@
-<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f7f3">
-  <title>دخول الخدام — الخدمات</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --ink: #1d2c28;
-      --muted: #65736e;
-      --green: #276451;
-      --green-dark: #1e4f40;
-      --line: #e2e8e3;
-      --paper: #fff;
-      --background: #f6f7f3;
-      --danger: #a63d3d;
-      font-family: Tahoma, Arial, sans-serif;
+import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  signInAnonymously,
+  sendPasswordResetEmail,
+  onAuthStateChanged
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import { firebaseConfig } from './firebase-config.js';
+
+const ADMIN_EMAIL = 'andrewmaher434@gmail.com';
+const DASHBOARD_URL = './bookings.html';
+
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const $ = (id) => document.getElementById(id);
+const normEmail = (v) => String(v || '').trim().toLowerCase();
+const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normEmail(v));
+
+let redirected = false;
+let resetCooldownTimer = null;
+
+function setNotice(text, isError = false) {
+  const el = $('login-notice');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('error', isError);
+}
+
+function mapAuthError(e) {
+  const map = {
+    'auth/invalid-credential': 'بيانات الدخول غير صحيحة.',
+    'auth/invalid-email': 'صيغة البريد الإلكتروني غير صحيحة.',
+    'auth/user-not-found': 'هذا البريد غير مسجل في Authentication بعد.',
+    'auth/too-many-requests': 'تم إرسال طلبات كثيرة جدًا؛ انتظر قليلًا ثم أعد المحاولة.',
+    'permission-denied': 'لا توجد صلاحية؛ راجع قواعد Firestore.'
+  };
+  return map[e?.code] || e?.message || 'حدث خطأ.';
+}
+
+function setBusy(busy) {
+  const loginBtn = $('login-submit');
+  const reqBtn = $('request-access-btn');
+  const resetBtn = $('reset-password-btn');
+  if (loginBtn) loginBtn.disabled = busy;
+  if (reqBtn) reqBtn.disabled = busy;
+  if (resetBtn && (busy || !resetCooldownTimer)) resetBtn.disabled = busy;
+}
+
+function startResetCooldown(seconds = 60) {
+  clearInterval(resetCooldownTimer);
+  const btn = $('reset-password-btn');
+  if (!btn) return;
+  let remaining = seconds;
+  btn.disabled = true;
+  const baseText = 'نسيت كلمة المرور / إرسال رابط تعيين';
+  btn.textContent = `${baseText} (${remaining}s)`;
+
+  resetCooldownTimer = setInterval(() => {
+    remaining -= 1;
+    if (remaining <= 0) {
+      clearInterval(resetCooldownTimer);
+      resetCooldownTimer = null;
+      btn.disabled = false;
+      btn.textContent = baseText;
+    } else {
+      btn.textContent = `${baseText} (${remaining}s)`;
     }
+  }, 1000);
+}
 
-    *, *::before, *::after { box-sizing: border-box; }
+async function resolveRole(user) {
+  if (!user || user.isAnonymous) return null;
+  const email = normEmail(user.email);
+  if (email === normEmail(ADMIN_EMAIL)) return 'admin';
+  if (email) {
+    try {
+      const snap = await getDoc(doc(db, 'email_roles', email));
+      if (snap.exists() && snap.data()?.role) return snap.data().role;
+    } catch (_) {}
+  }
+  try {
+    const uSnap = await getDoc(doc(db, 'users', user.uid));
+    if (uSnap.exists() && uSnap.data()?.role) return uSnap.data().role;
+  } catch (_) {}
+  return 'viewer';
+}
 
-    body {
-      margin: 0;
-      background: var(--background);
-      color: var(--ink);
-      line-height: 1.6;
-    }
+$('login-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = normEmail($('login-email')?.value);
+  const password = $('login-password')?.value || '';
+  if (!validEmail(email) || !password) {
+    setNotice('أدخل البريد الإلكتروني وكلمة المرور.', true);
+    return;
+  }
+  setBusy(true);
+  setNotice('جارٍ تسجيل الدخول...', false);
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    const role = await resolveRole(cred.user);
+    await setDoc(
+      doc(db, 'users', cred.user.uid),
+      {
+        email,
+        role: role === 'admin' ? 'admin' : (role === 'editor' ? 'editor' : 'viewer'),
+        updatedAt: Date.now()
+      },
+      { merge: true }
+    ).catch(() => {});
+    redirected = true;
+    window.location.replace(DASHBOARD_URL);
+  } catch (err) {
+    console.error('Login error:', err);
+    setNotice(mapAuthError(err), true);
+  } finally {
+    setBusy(false);
+  }
+});
 
-    button, input { font: inherit; }
+$('request-access-btn')?.addEventListener('click', async () => {
+  const name = String($('requester-name')?.value || '').trim();
+  const email = normEmail($('login-email')?.value);
+  if (name.length < 3) {
+    setNotice('اكتب الاسم الكامل (3 أحرف على الأقل) قبل إرسال الطلب.', true);
+    $('requester-name')?.focus();
+    return;
+  }
+  if (!validEmail(email)) {
+    setNotice('اكتب بريدًا إلكترونيًا صحيحًا لإرسال طلب الانضمام.', true);
+    $('login-email')?.focus();
+    return;
+  }
+  setBusy(true);
+  try {
+    if (!auth.currentUser) await signInAnonymously(auth);
+    const uid = auth.currentUser.uid;
+    const docId = `${email.replace(/[^a-z0-9._-]/g, '_')}_${uid.slice(0, 8)}`;
+    await setDoc(doc(db, 'access_requests', docId), {
+      name,
+      email,
+      role: 'editor',
+      status: 'pending',
+      uid,
+      createdAt: Date.now()
+    });
+    setNotice('تم إرسال طلب الانضمام؛ انتظر موافقة الأدمن.');
+  } catch (err) {
+    setNotice(mapAuthError(err), true);
+  } finally {
+    setBusy(false);
+  }
+});
 
-    .login-page {
-      display: grid;
-      min-height: 100vh;
-      place-items: center;
-      padding: 20px;
-    }
+$('reset-password-btn')?.addEventListener('click', async () => {
+  const email = normEmail($('login-email')?.value);
+  if (!validEmail(email)) {
+    setNotice('اكتب البريد الإلكتروني أولًا لإرسال رابط تعيين/تغيير كلمة المرور.', true);
+    $('login-email')?.focus();
+    return;
+  }
+  setBusy(true);
+  try {
+    await sendPasswordResetEmail(auth, email);
+    setNotice(`تم إرسال رابط تعيين/تغيير كلمة المرور إلى ${email}.`);
+    startResetCooldown(60);
+  } catch (err) {
+    setNotice(mapAuthError(err), true);
+  } finally {
+    setBusy(false);
+  }
+});
 
-    .login-panel {
-      width: min(100%, 440px);
-      margin: 0;
-    }
-
-    .field { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
-    .field label { font-weight: 700; font-size: .94rem; }
-    .eyebrow { color: var(--green); font-size: .9rem; font-weight: 700; }
-    h1 { margin: 4px 0 0; font-size: clamp(1.7rem, 4vw, 2.2rem); }
-    .subtitle { margin: 8px 0 0; color: var(--muted); }
-
-    .panel {
-      background: var(--paper);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      box-shadow: 0 8px 28px rgb(34 61 48 / 5%);
-      padding: clamp(18px, 4vw, 30px);
-    }
-
-    input[type="email"], input[type="password"], input[type="text"] {
-      width: 100%;
-      min-height: 46px;
-      border: 1px solid #cfd9d2;
-      border-radius: 9px;
-      padding: 10px 12px;
-      color: var(--ink);
-      background: #fff;
-    }
-
-    input:focus {
-      outline: 3px solid rgb(39 100 81 / 17%);
-      border-color: var(--green);
-    }
-
-    .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
-
-    .button {
-      min-height: 44px;
-      border: 0;
-      border-radius: 9px;
-      padding: 9px 16px;
-      cursor: pointer;
-      font-weight: 700;
-      text-decoration: none;
-    }
-
-    a.button { display: inline-flex; align-items: center; }
-    .primary { color: #fff; background: var(--green); }
-    .primary:hover { background: var(--green-dark); }
-    .primary:disabled, .secondary:disabled, .link-btn:disabled { opacity: .65; cursor: not-allowed; }
-    .secondary { color: var(--ink); background: #edf0ed; }
-    .secondary:hover { background: #e1e6e1; }
-    .link-btn {
-      background: none;
-      border: 0;
-      padding: 0;
-      color: var(--green-dark);
-      font-weight: 700;
-      cursor: pointer;
-      text-decoration: underline;
-    }
-
-    .notice { min-height: 1.5em; margin: 12px 0 0; color: var(--green-dark); font-size: .92rem; }
-    .notice.error { color: var(--danger); }
-
-    @media (max-width: 650px) {
-      .panel { border-radius: 12px; }
-    }
-  </style>
-</head>
-<body>
-  <main id="login-screen" class="login-page">
-    <section class="panel login-panel" aria-labelledby="login-title">
-      <div class="eyebrow">إدارة الخدمة</div>
-      <h1 id="login-title">دخول الخدام</h1>
-      <p class="subtitle">سجّل الدخول بالبريد الإلكتروني وكلمة المرور، أو أرسل طلب انضمام بالاسم والبريد.</p>
-      <form id="login-form">
-        <div class="field">
-          <label for="requester-name">الاسم الكامل (مطلوب لطلب الانضمام)</label>
-          <input id="requester-name" name="name" type="text" maxlength="80" placeholder="مثال: أندرو ماهر">
-        </div>
-        <div class="field">
-          <label for="login-email">البريد الإلكتروني</label>
-          <input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" required>
-        </div>
-        <div class="field">
-          <label for="login-password">كلمة المرور</label>
-          <input id="login-password" name="password" type="password" autocomplete="current-password">
-        </div>
-        <div style="margin-top:10px">
-          <button id="reset-password-btn" class="link-btn" type="button">نسيت كلمة المرور / إرسال رابط تعيين</button>
-        </div>
-        <p id="login-notice" class="notice" role="status" aria-live="polite"></p>
-        <div class="actions">
-          <button id="login-submit" class="button primary" type="submit">دخول</button>
-          <button id="request-access-btn" class="button secondary" type="button">إرسال طلب انضمام</button>
-        </div>
-      </form>
-      <div class="actions">
-        <a class="button secondary" href="visitors.html">عرض الخدمات للزوار</a>
-      </div>
-    </section>
-  </main>
-
-  <script type="module" src="login.js"></script>
-</body>
-</html>
+onAuthStateChanged(auth, async (user) => {
+  if (!user || user.isAnonymous || redirected) return;
+  const role = await resolveRole(user);
+  if (role === 'admin' || role === 'editor') {
+    redirected = true;
+    window.location.replace(DASHBOARD_URL);
+  }
+});
