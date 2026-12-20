@@ -1,57 +1,180 @@
-import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  signInAnonymously,
+  sendPasswordResetEmail,
+  onAuthStateChanged
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
-const form = document.querySelector("#login-form");
-const emailInput = document.querySelector("#login-email");
-const passwordInput = document.querySelector("#login-password");
-const submitBtn = document.querySelector("#login-submit");
-const noticeEl = document.querySelector("#login-notice");
+// ضع firebaseConfig الخاص بالمشروع الثاني هنا
+const firebaseConfig = {};
+const ADMIN_EMAIL = 'andrewmaher434@gmail.com';
+const DASHBOARD_URL = 'index.html';
 
-let redirecting = false;
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
 
-function showLoginNotice(msg, isError = true) {
-  noticeEl.textContent = msg;
-  noticeEl.classList.toggle("error", isError);
+const $ = (id) => document.getElementById(id);
+const normEmail = (v) => String(v || '').trim().toLowerCase();
+const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normEmail(v));
+
+let redirected = false;
+let resetCooldownTimer = null;
+
+function setNotice(text, isError = false) {
+  const el = $('login-notice');
+  el.textContent = text;
+  el.classList.toggle('error', isError);
 }
 
-async function initLogin() {
-  try {
-    const [appModule, authModule] = await Promise.all([
-      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js"),
-      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js")
-    ]);
+function mapAuthError(e) {
+  const map = {
+    'auth/invalid-credential': 'بيانات الدخول غير صحيحة.',
+    'auth/user-not-found': 'هذا البريد غير مسجل في Authentication بعد.',
+    'auth/too-many-requests': 'تم إرسال طلبات كثيرة جدًا؛ انتظر قليلًا ثم أعد المحاولة.',
+    'permission-denied': 'لا توجد صلاحية؛ راجع قواعد Firestore.'
+  };
+  return map[e?.code] || e?.message || 'حدث خطأ.';
+}
 
-    const app = appModule.initializeApp(firebaseConfig);
-    const auth = authModule.getAuth(app);
-
-    authModule.onAuthStateChanged(auth, (user) => {
-      if (user && user.email && !redirecting) {
-        redirecting = true;
-        window.location.replace("bookings.html");
-      }
-    });
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (redirecting) return;
-
-      const email = emailInput.value.trim();
-      const password = passwordInput.value;
-
-      submitBtn.disabled = true;
-      showLoginNotice("جارٍ تسجيل الدخول...", false);
-
-      try {
-        await authModule.signInWithEmailAndPassword(auth, email, password);
-        redirecting = true;
-        window.location.replace("bookings.html");
-      } catch (error) {
-        submitBtn.disabled = false;
-        showLoginNotice(`تعذر تسجيل الدخول: ${error.message}`, true);
-      }
-    });
-  } catch (error) {
-    showLoginNotice(`تعذر تحميل خدمة الدخول: ${error.message}`, true);
+function setBusy(busy) {
+  $('login-submit').disabled = busy;
+  $('request-access-btn').disabled = busy;
+  if (busy || !resetCooldownTimer) {
+    $('reset-password-btn').disabled = busy;
   }
 }
 
-initLogin();
+function startResetCooldown(seconds = 60) {
+  clearInterval(resetCooldownTimer);
+  const btn = $('reset-password-btn');
+  let remaining = seconds;
+  btn.disabled = true;
+  const baseText = 'نسيت كلمة المرور / إرسال رابط تعيين';
+  btn.textContent = `${baseText} (${remaining}s)`;
+
+  resetCooldownTimer = setInterval(() => {
+    remaining -= 1;
+    if (remaining <= 0) {
+      clearInterval(resetCooldownTimer);
+      resetCooldownTimer = null;
+      btn.disabled = false;
+      btn.textContent = baseText;
+    } else {
+      btn.textContent = `${baseText} (${remaining}s)`;
+    }
+  }, 1000);
+}
+
+async function resolveRole(user) {
+  if (!user || user.isAnonymous) return null;
+  const email = normEmail(user.email);
+  if (email === normEmail(ADMIN_EMAIL)) return 'admin';
+  if (email) {
+    try {
+      const snap = await getDoc(doc(db, 'email_roles', email));
+      if (snap.exists() && snap.data()?.role) return snap.data().role;
+    } catch (_) {}
+  }
+  try {
+    const uSnap = await getDoc(doc(db, 'users', user.uid));
+    if (uSnap.exists() && uSnap.data()?.role) return uSnap.data().role;
+  } catch (_) {}
+  return 'viewer';
+}
+
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = normEmail($('login-email').value);
+  const password = $('login-password').value;
+  if (!validEmail(email) || !password) {
+    setNotice('أدخل البريد الإلكتروني وكلمة المرور.', true);
+    return;
+  }
+  setBusy(true);
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    const role = await resolveRole(cred.user);
+    await setDoc(
+      doc(db, 'users', cred.user.uid),
+      { email, role: role === 'admin' ? 'admin' : (role === 'editor' ? 'editor' : 'viewer'), updatedAt: Date.now() },
+      { merge: true }
+    ).catch(() => {});
+    redirected = true;
+    window.location.replace(DASHBOARD_URL);
+  } catch (err) {
+    setNotice(mapAuthError(err), true);
+  } finally {
+    setBusy(false);
+  }
+});
+
+$('request-access-btn').addEventListener('click', async () => {
+  const name = String($('requester-name').value || '').trim();
+  const email = normEmail($('login-email').value);
+  if (name.length < 3) {
+    setNotice('اكتب الاسم الكامل (3 أحرف على الأقل) قبل إرسال الطلب.', true);
+    $('requester-name').focus();
+    return;
+  }
+  if (!validEmail(email)) {
+    setNotice('اكتب بريدًا إلكترونيًا صحيحًا لإرسال طلب الانضمام.', true);
+    $('login-email').focus();
+    return;
+  }
+  setBusy(true);
+  try {
+    if (!auth.currentUser) await signInAnonymously(auth);
+    const uid = auth.currentUser.uid;
+    const docId = `${email.replace(/[^a-z0-9._-]/g, '_')}_${uid.slice(0, 8)}`;
+    await setDoc(doc(db, 'access_requests', docId), {
+      name,
+      email,
+      role: 'editor',
+      status: 'pending',
+      uid,
+      createdAt: Date.now()
+    });
+    setNotice('تم إرسال طلب الانضمام؛ انتظر موافقة الأدمن.');
+  } catch (err) {
+    setNotice(mapAuthError(err), true);
+  } finally {
+    setBusy(false);
+  }
+});
+
+$('reset-password-btn').addEventListener('click', async () => {
+  const email = normEmail($('login-email').value);
+  if (!validEmail(email)) {
+    setNotice('اكتب البريد الإلكتروني أولًا لإرسال رابط تعيين/تغيير كلمة المرور.', true);
+    $('login-email').focus();
+    return;
+  }
+  setBusy(true);
+  try {
+    await sendPasswordResetEmail(auth, email);
+    setNotice(`تم إرسال رابط تعيين/تغيير كلمة المرور إلى ${email}.`);
+    startResetCooldown(60);
+  } catch (err) {
+    setNotice(mapAuthError(err), true);
+  } finally {
+    setBusy(false);
+  }
+});
+
+onAuthStateChanged(auth, async (user) => {
+  if (!user || user.isAnonymous || redirected) return;
+  const role = await resolveRole(user);
+  if (role === 'admin' || role === 'editor') {
+    redirected = true;
+    window.location.replace(DASHBOARD_URL);
+  }
+});
