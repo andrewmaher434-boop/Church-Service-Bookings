@@ -1,8 +1,10 @@
 import { firebaseConfig } from "./firebase-config.js";
+import { initAdminRoles } from "./admin-roles.js";
 
 const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
 const PUBLIC_SYNC_KEY = "church-service-bookings-public-synced-v2";
+const ADMIN_EMAIL = "andrewmaher434@gmail.com";
 const RLM = "\u200F";
 const BOOKER_LABEL = "الخادم المسؤل";
 
@@ -95,10 +97,18 @@ const dismissConflictBtn = document.querySelector("#dismiss-conflict");
 const exportCsvBtn = document.querySelector("#export-csv");
 const printTableBtn = document.querySelector("#print-table");
 
+// عناصر لوحة الأدمن
+const adminPanel = document.querySelector("#admin-panel");
+const adminSectionDetails = document.querySelector("#adminSectionDetails");
+const adminNotice = document.querySelector("#admin-notice");
+
 let auth;
 let db;
+let firebaseApp;
 let isUnlocked = false;
 let unsubscribeBookings = null;
+let cleanupAdmin = null;
+let adminDetailsTouched = false;
 let bookings = [];
 let editingId = null;
 let isReady = false;
@@ -109,6 +119,16 @@ let pendingConflictWasEditing = false;
 let activeTab = "active";
 let isStatusMenuOpen = false;
 let pendingRenderTimer = null;
+
+adminSectionDetails?.addEventListener("toggle", () => {
+  adminDetailsTouched = true;
+});
+
+function showAdminNotice(message, isError = false) {
+  if (!adminNotice) return;
+  adminNotice.textContent = message;
+  adminNotice.classList.toggle("error", isError);
+}
 
 function isBookerText(text) {
   const cleaned = String(text || "").trim();
@@ -421,6 +441,9 @@ function resetState() {
   isUnlocked = false;
   unsubscribeBookings?.();
   unsubscribeBookings = null;
+  cleanupAdmin?.();
+  cleanupAdmin = null;
+  if (adminPanel) adminPanel.hidden = true;
   clearPendingRenderTimer();
   syncingUid = null;
   isReady = false;
@@ -1041,9 +1064,33 @@ async function handleAuthState(user) {
     returnToLogin();
     return;
   }
+
   isUnlocked = true;
   if (authStatus) authStatus.hidden = true;
   if (appContent) appContent.hidden = false;
+
+  // إظهار وتفعيل لوحة إدارة الصلاحيات للأدمن فقط
+  cleanupAdmin?.();
+  cleanupAdmin = null;
+  const email = (user.email || "").trim().toLowerCase();
+  let emailRole = null;
+  if (email) {
+    try {
+      const rSnap = await firebaseModules.getDoc(
+        firebaseModules.doc(db, "email_roles", email)
+      );
+      if (rSnap.exists()) emailRole = rSnap.data()?.role || null;
+    } catch (_) {}
+  }
+  const isAdmin = !user.isAnonymous && (email === ADMIN_EMAIL || emailRole === "admin");
+  if (adminPanel) adminPanel.hidden = !isAdmin;
+  if (isAdmin) {
+    if (adminSectionDetails && !adminDetailsTouched) {
+      adminSectionDetails.open = false;
+    }
+    cleanupAdmin = initAdminRoles(firebaseApp, user, showAdminNotice);
+  }
+
   applyWideLayoutStyles();
   cleanNotesPlaceholder();
   renameBookerLabels();
@@ -1242,14 +1289,14 @@ async function initializeFirebase() {
 
   try {
     const [appModule, authModule, firestoreModule] = await Promise.all([
-      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js"),
-      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js"),
-      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js")
+      import("https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js"),
+      import("https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js")
     ]);
     firebaseModules = { ...appModule, ...authModule, ...firestoreModule };
-    const app = firebaseModules.initializeApp(firebaseConfig);
-    auth = firebaseModules.getAuth(app);
-    db = firebaseModules.getFirestore(app);
+    firebaseApp = firebaseModules.initializeApp(firebaseConfig);
+    auth = firebaseModules.getAuth(firebaseApp);
+    db = firebaseModules.getFirestore(firebaseApp);
     firebaseModules.onAuthStateChanged(auth, (user) => {
       clearTimeout(fallbackTimer);
       handleAuthState(user);
