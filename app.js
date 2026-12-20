@@ -97,7 +97,6 @@ const dismissConflictBtn = document.querySelector("#dismiss-conflict");
 const exportCsvBtn = document.querySelector("#export-csv");
 const printTableBtn = document.querySelector("#print-table");
 
-// عناصر لوحة الأدمن
 const adminPanel = document.querySelector("#admin-panel");
 const adminSectionDetails = document.querySelector("#adminSectionDetails");
 const adminNotice = document.querySelector("#admin-notice");
@@ -1069,7 +1068,6 @@ async function handleAuthState(user) {
   if (authStatus) authStatus.hidden = true;
   if (appContent) appContent.hidden = false;
 
-  // إظهار وتفعيل لوحة إدارة الصلاحيات للأدمن فقط
   cleanupAdmin?.();
   cleanupAdmin = null;
   const email = (user.email || "").trim().toLowerCase();
@@ -1086,7 +1084,7 @@ async function handleAuthState(user) {
   if (adminPanel) adminPanel.hidden = !isAdmin;
   if (isAdmin) {
     if (adminSectionDetails && !adminDetailsTouched) {
-      adminSectionDetails.open = false;
+      adminSectionDetails.open = true;
     }
     cleanupAdmin = initAdminRoles(firebaseApp, user, showAdminNotice);
   }
