@@ -12,21 +12,21 @@ import {
   getDoc,
   setDoc
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
-
-let firebaseConfig = null;
-try {
-  const cfgMod = await import('./firebase-config.js');
-  firebaseConfig = cfgMod.firebaseConfig || cfgMod.default || null;
-} catch (e) {
-  console.error('Failed to load firebase-config.js:', e);
-}
+import { firebaseConfig } from './firebase-config.js';
 
 const ADMIN_EMAIL = 'andrewmaher434@gmail.com';
 const DASHBOARD_URL = './bookings.html';
 
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
 const $ = (id) => document.getElementById(id);
 const normEmail = (v) => String(v || '').trim().toLowerCase();
 const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normEmail(v));
+
+let redirected = false;
+let resetCooldownTimer = null;
 
 function setNotice(text, isError = false) {
   const el = $('login-notice');
@@ -35,21 +35,10 @@ function setNotice(text, isError = false) {
   el.classList.toggle('error', isError);
 }
 
-if (!firebaseConfig || !firebaseConfig.apiKey) {
-  setNotice('خطأ في إعدادات Firebase: تأكد من تصدير firebaseConfig في firebase-config.js.', true);
-  throw new Error('Missing firebaseConfig');
-}
-
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-
-let redirected = false;
-let resetCooldownTimer = null;
-
 function mapAuthError(e) {
   const map = {
     'auth/invalid-credential': 'بيانات الدخول غير صحيحة.',
+    'auth/invalid-email': 'صيغة البريد الإلكتروني غير صحيحة.',
     'auth/user-not-found': 'هذا البريد غير مسجل في Authentication بعد.',
     'auth/too-many-requests': 'تم إرسال طلبات كثيرة جدًا؛ انتظر قليلًا ثم أعد المحاولة.',
     'permission-denied': 'لا توجد صلاحية؛ راجع قواعد Firestore.'
@@ -58,16 +47,18 @@ function mapAuthError(e) {
 }
 
 function setBusy(busy) {
-  $('login-submit').disabled = busy;
-  $('request-access-btn').disabled = busy;
-  if (busy || !resetCooldownTimer) {
-    $('reset-password-btn').disabled = busy;
-  }
+  const loginBtn = $('login-submit');
+  const reqBtn = $('request-access-btn');
+  const resetBtn = $('reset-password-btn');
+  if (loginBtn) loginBtn.disabled = busy;
+  if (reqBtn) reqBtn.disabled = busy;
+  if (resetBtn && (busy || !resetCooldownTimer)) resetBtn.disabled = busy;
 }
 
 function startResetCooldown(seconds = 60) {
   clearInterval(resetCooldownTimer);
   const btn = $('reset-password-btn');
+  if (!btn) return;
   let remaining = seconds;
   btn.disabled = true;
   const baseText = 'نسيت كلمة المرور / إرسال رابط تعيين';
@@ -103,10 +94,10 @@ async function resolveRole(user) {
   return 'viewer';
 }
 
-$('login-form').addEventListener('submit', async (e) => {
+$('login-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const email = normEmail($('login-email').value);
-  const password = $('login-password').value;
+  const email = normEmail($('login-email')?.value);
+  const password = $('login-password')?.value || '';
   if (!validEmail(email) || !password) {
     setNotice('أدخل البريد الإلكتروني وكلمة المرور.', true);
     return;
@@ -118,7 +109,11 @@ $('login-form').addEventListener('submit', async (e) => {
     const role = await resolveRole(cred.user);
     await setDoc(
       doc(db, 'users', cred.user.uid),
-      { email, role: role === 'admin' ? 'admin' : (role === 'editor' ? 'editor' : 'viewer'), updatedAt: Date.now() },
+      {
+        email,
+        role: role === 'admin' ? 'admin' : (role === 'editor' ? 'editor' : 'viewer'),
+        updatedAt: Date.now()
+      },
       { merge: true }
     ).catch(() => {});
     redirected = true;
@@ -131,17 +126,17 @@ $('login-form').addEventListener('submit', async (e) => {
   }
 });
 
-$('request-access-btn').addEventListener('click', async () => {
-  const name = String($('requester-name').value || '').trim();
-  const email = normEmail($('login-email').value);
+$('request-access-btn')?.addEventListener('click', async () => {
+  const name = String($('requester-name')?.value || '').trim();
+  const email = normEmail($('login-email')?.value);
   if (name.length < 3) {
     setNotice('اكتب الاسم الكامل (3 أحرف على الأقل) قبل إرسال الطلب.', true);
-    $('requester-name').focus();
+    $('requester-name')?.focus();
     return;
   }
   if (!validEmail(email)) {
     setNotice('اكتب بريدًا إلكترونيًا صحيحًا لإرسال طلب الانضمام.', true);
-    $('login-email').focus();
+    $('login-email')?.focus();
     return;
   }
   setBusy(true);
@@ -165,11 +160,11 @@ $('request-access-btn').addEventListener('click', async () => {
   }
 });
 
-$('reset-password-btn').addEventListener('click', async () => {
-  const email = normEmail($('login-email').value);
+$('reset-password-btn')?.addEventListener('click', async () => {
+  const email = normEmail($('login-email')?.value);
   if (!validEmail(email)) {
     setNotice('اكتب البريد الإلكتروني أولًا لإرسال رابط تعيين/تغيير كلمة المرور.', true);
-    $('login-email').focus();
+    $('login-email')?.focus();
     return;
   }
   setBusy(true);
