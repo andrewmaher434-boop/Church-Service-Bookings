@@ -38,12 +38,12 @@
     }
 
     .login-panel {
-      width: min(100%, 420px);
+      width: min(100%, 440px);
       margin: 0;
     }
 
-    .login-panel .field { margin-top: 18px; }
-    .header { margin-bottom: 22px; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+    .field label { font-weight: 700; font-size: .94rem; }
     .eyebrow { color: var(--green); font-size: .9rem; font-weight: 700; }
     h1 { margin: 4px 0 0; font-size: clamp(1.7rem, 4vw, 2.2rem); }
     .subtitle { margin: 8px 0 0; color: var(--muted); }
@@ -56,10 +56,7 @@
       padding: clamp(18px, 4vw, 30px);
     }
 
-    .field { display: flex; flex-direction: column; gap: 6px; }
-    .field label { font-weight: 700; font-size: .94rem; }
-
-    input[type="email"], input[type="password"] {
+    input[type="email"], input[type="password"], input[type="text"] {
       width: 100%;
       min-height: 46px;
       border: 1px solid #cfd9d2;
@@ -74,13 +71,13 @@
       border-color: var(--green);
     }
 
-    .actions { display: flex; gap: 10px; margin-top: 20px; }
+    .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 
     .button {
       min-height: 44px;
       border: 0;
       border-radius: 9px;
-      padding: 9px 18px;
+      padding: 9px 16px;
       cursor: pointer;
       font-weight: 700;
       text-decoration: none;
@@ -89,11 +86,20 @@
     a.button { display: inline-flex; align-items: center; }
     .primary { color: #fff; background: var(--green); }
     .primary:hover { background: var(--green-dark); }
-    .primary:disabled { opacity: .65; cursor: not-allowed; }
+    .primary:disabled, .secondary:disabled, .link-btn:disabled { opacity: .65; cursor: not-allowed; }
     .secondary { color: var(--ink); background: #edf0ed; }
     .secondary:hover { background: #e1e6e1; }
+    .link-btn {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: var(--green-dark);
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+    }
 
-    .notice { min-height: 1.5em; margin: 12px 0 0; color: var(--green-dark); }
+    .notice { min-height: 1.5em; margin: 12px 0 0; color: var(--green-dark); font-size: .92rem; }
     .notice.error { color: var(--danger); }
 
     @media (max-width: 650px) {
@@ -106,19 +112,27 @@
     <section class="panel login-panel" aria-labelledby="login-title">
       <div class="eyebrow">إدارة الخدمة</div>
       <h1 id="login-title">دخول الخدام</h1>
-      <p class="subtitle">سجّل الدخول بالبريد الإلكتروني وكلمة المرور.</p>
+      <p class="subtitle">سجّل الدخول بالبريد الإلكتروني وكلمة المرور، أو أرسل طلب انضمام بالاسم والبريد.</p>
       <form id="login-form">
+        <div class="field">
+          <label for="requester-name">الاسم الكامل (مطلوب لطلب الانضمام)</label>
+          <input id="requester-name" name="name" type="text" maxlength="80" placeholder="مثال: أندرو ماهر">
+        </div>
         <div class="field">
           <label for="login-email">البريد الإلكتروني</label>
           <input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" required>
         </div>
         <div class="field">
           <label for="login-password">كلمة المرور</label>
-          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          <input id="login-password" name="password" type="password" autocomplete="current-password">
         </div>
-        <p id="login-notice" class="notice error" role="status" aria-live="polite"></p>
+        <div style="margin-top:10px">
+          <button id="reset-password-btn" class="link-btn" type="button">نسيت كلمة المرور / إرسال رابط تعيين</button>
+        </div>
+        <p id="login-notice" class="notice" role="status" aria-live="polite"></p>
         <div class="actions">
           <button id="login-submit" class="button primary" type="submit">دخول</button>
+          <button id="request-access-btn" class="button secondary" type="button">إرسال طلب انضمام</button>
         </div>
       </form>
       <div class="actions">
