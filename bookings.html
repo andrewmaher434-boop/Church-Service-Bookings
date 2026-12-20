@@ -6,6 +6,45 @@
   <meta name="theme-color" content="#f6f7f3">
   <title>الخدمات</title>
   <link rel="stylesheet" href="styles.css?v=4">
+  <style>
+    .admin-card { margin-top: 20px; }
+    .admin-form { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 14px; }
+    .admin-form .field { flex: 1; min-width: 190px; }
+    .admin-block { margin-top: 16px; }
+    .admin-block h3 { margin: 0 0 8px; font-size: 1rem; }
+    .permission-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid #e8eee9;
+      flex-wrap: wrap;
+    }
+    .permission-row:last-child { border-bottom: 0; }
+    details.collapsible {
+      border: 1px solid #dce7df;
+      border-radius: 12px;
+      padding: 10px 14px;
+      background: #f9fbf9;
+    }
+    details.collapsible > summary {
+      list-style: none;
+      cursor: pointer;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details.collapsible > summary::-webkit-details-marker { display: none; }
+    details.collapsible > summary::after { content: "▾"; font-size: 15px; color: #276451; }
+    details.collapsible:not([open]) > summary::after { content: "▸"; }
+    details.collapsible[open] > summary {
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e5ede7;
+    }
+  </style>
 </head>
 <body>
   <main id="auth-status" class="page">
@@ -226,6 +265,47 @@
         <p id="completed-empty-state" class="empty" hidden>لا توجد خدمات منفذة حتى الآن.</p>
       </section>
     </div>
+
+    <section id="admin-panel" class="panel admin-card no-print" hidden>
+      <details id="adminSectionDetails" class="collapsible">
+        <summary>إدارة صلاحيات الأدمن والمحررين</summary>
+        <p class="subtitle" style="margin-top:0">
+          أدخل البريد الإلكتروني واختر الدور (<strong>محرر</strong> لإضافة وتعديل الحجوزات، أو <strong>أدمن</strong> لإدارة كاملة وصلاحيات المستخدمين)، ثم اضغط حفظ الصلاحية. زر <strong>تغيير الباسورد</strong> يرسل رابط إعادة تعيين كلمة المرور لبريد المستخدم.
+        </p>
+
+        <form id="role-assign-form" class="admin-form">
+          <div class="field">
+            <label for="role-email-input">البريد الإلكتروني</label>
+            <input id="role-email-input" type="email" placeholder="example@gmail.com" required>
+          </div>
+          <div class="field">
+            <label for="role-select">الدور</label>
+            <select id="role-select">
+              <option value="editor">محرر (Editor)</option>
+              <option value="admin">أدمن كامل (Admin)</option>
+            </select>
+          </div>
+          <button type="submit" class="button primary">حفظ الصلاحية</button>
+        </form>
+
+        <p id="admin-notice" class="notice" role="status" aria-live="polite"></p>
+
+        <div class="admin-block">
+          <h3>طلبات الانضمام المعلقة</h3>
+          <div id="access-request-list">جارٍ تحميل طلبات الانضمام...</div>
+        </div>
+
+        <div class="admin-block">
+          <h3>صلاحيات البريد الإلكتروني</h3>
+          <div id="email-role-list">جارٍ تحميل صلاحيات البريد...</div>
+        </div>
+
+        <div class="admin-block">
+          <h3>الحسابات المسجلة</h3>
+          <div id="user-list">جارٍ تحميل الحسابات...</div>
+        </div>
+      </details>
+    </section>
   </main>
 
   <script type="module" src="app.js"></script>
