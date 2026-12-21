@@ -4,6 +4,8 @@ import { initAdminRoles } from "./admin-roles.js";
 const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
 const PUBLIC_SYNC_KEY = "church-service-bookings-public-synced-v2";
+const BOOKINGS_CACHE_KEY = "church-service-bookings-cache-v1";
+const BOOKINGS_QUEUE_KEY = "church-service-bookings-queue-v1";
 const ADMIN_EMAIL = "andrewmaher434@gmail.com";
 const RLM = "\u200F";
 const BOOKER_LABEL = "الخادم المسؤل";
@@ -118,6 +120,8 @@ let pendingConflictWasEditing = false;
 let activeTab = "active";
 let isStatusMenuOpen = false;
 let pendingRenderTimer = null;
+let isFlushingQueue = false;
+let syncNowBtn = null;
 
 adminSectionDetails?.addEventListener("toggle", () => {
   adminDetailsTouched = true;
@@ -203,8 +207,242 @@ function applyWideLayoutStyles() {
     td {
       white-space: normal;
     }
+
+    .offline-sync-btn {
+      margin-inline-start: 8px;
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+      border: 1px solid #cbd9d1;
+      background: #edf4ef;
+      color: #194b3a;
+      cursor: pointer;
+    }
+
+    .offline-sync-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
   `;
   document.head.append(style);
+}
+
+function ensureSyncButton() {
+  if (!connectionStatus || syncNowBtn) return;
+  syncNowBtn = document.createElement("button");
+  syncNowBtn.type = "button";
+  syncNowBtn.className = "offline-sync-btn no-print";
+  syncNowBtn.textContent = "مزامنة الآن";
+  syncNowBtn.addEventListener("click", () => {
+    flushOfflineQueue().catch(() => {});
+  });
+  connectionStatus.insertAdjacentElement("afterend", syncNowBtn);
+  updateSyncButtonState();
+}
+
+function readQueue() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BOOKINGS_QUEUE_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function writeQueue(queue) {
+  try {
+    localStorage.setItem(BOOKINGS_QUEUE_KEY, JSON.stringify(queue));
+  } catch (_) {}
+  updateSyncButtonState();
+}
+
+function saveBookingsCache() {
+  try {
+    localStorage.setItem(BOOKINGS_CACHE_KEY, JSON.stringify({
+      bookings,
+      savedAt: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function loadBookingsCache() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BOOKINGS_CACHE_KEY) || "null");
+    if (!raw || !Array.isArray(raw.bookings)) return false;
+    bookings = raw.bookings.map((item) => ({
+      ...item,
+      area: typeof item.area === "string" ? item.area : "",
+      status: STATUS_OPTIONS.includes(item.status)
+        ? item.status
+        : item.completed === true ? "تم" : "قيد التنفيذ",
+      notes: typeof item.notes === "string" ? item.notes : "",
+      ages: normalizeAgesList(item.ages)
+    }));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function updateSyncButtonState() {
+  ensureSyncButton();
+  if (!syncNowBtn) return;
+  const pending = readQueue().length;
+  syncNowBtn.textContent = pending > 0 ? `مزامنة الآن (${pending})` : "مزامنة الآن";
+  syncNowBtn.disabled = !navigator.onLine || pending === 0 || isFlushingQueue || !db || !firebaseModules;
+}
+
+function enqueueBookingOp(op) {
+  const queue = readQueue();
+  const entry = {
+    opId: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    updatedAt: Date.now(),
+    ...op
+  };
+  let filtered = queue;
+  if (entry.type === "delete") {
+    filtered = queue.filter((q) => q.id !== entry.id);
+    filtered.push(entry);
+  } else if (entry.type === "upsert") {
+    filtered = queue.filter((q) => !(q.id === entry.id && q.type === "upsert"));
+    filtered.push(entry);
+  } else if (entry.type === "status") {
+    const hasUpsert = queue.some((q) => q.id === entry.id && q.type === "upsert");
+    if (hasUpsert) {
+      filtered = queue.map((q) => {
+        if (q.id === entry.id && q.type === "upsert") {
+          return {
+            ...q,
+            updatedAt: entry.updatedAt,
+            booking: {
+              ...q.booking,
+              status: entry.status,
+              completed: entry.completed
+            }
+          };
+        }
+        return q;
+      });
+    } else {
+      filtered = queue.filter((q) => !(q.id === entry.id && q.type === "status"));
+      filtered.push(entry);
+    }
+  }
+  writeQueue(filtered);
+  saveBookingsCache();
+  if (navigator.onLine && db && firebaseModules) {
+    flushOfflineQueue().catch(() => {});
+  }
+}
+
+function applyPendingQueueToBookings(remoteItems) {
+  const queue = readQueue();
+  if (!queue.length) return remoteItems;
+
+  const byId = new Map(remoteItems.map((b) => [b.id, { ...b }]));
+  for (const op of queue) {
+    if (op.type === "delete") {
+      byId.delete(op.id);
+    } else if (op.type === "upsert" && op.booking) {
+      const existing = byId.get(op.id);
+      const existingTs = Number(existing?.updatedAt || 0);
+      if (!existing || (op.updatedAt || 0) >= existingTs) {
+        byId.set(op.id, { ...op.booking, updatedAt: op.updatedAt });
+      }
+    } else if (op.type === "status") {
+      const existing = byId.get(op.id);
+      if (existing) {
+        byId.set(op.id, {
+          ...existing,
+          status: op.status,
+          completed: op.completed,
+          updatedAt: op.updatedAt
+        });
+      }
+    }
+  }
+  return Array.from(byId.values());
+}
+
+async function applyOpToFirestore(op) {
+  if (!db || !firebaseModules) throw new Error("Firebase غير جاهز.");
+  if (op.type === "delete") {
+    const batch = firebaseModules.writeBatch(db);
+    batch.delete(firebaseModules.doc(db, "bookings", op.id));
+    batch.delete(firebaseModules.doc(db, "publicBookings", op.id));
+    await batch.commit();
+    return;
+  }
+  if (op.type === "upsert" && op.booking) {
+    const b = op.booking;
+    const statusValue = normalizeStatus(b);
+    const stored = {
+      ...toStoredBooking(b),
+      updatedAt: op.updatedAt || Date.now(),
+      createdAt: typeof b.createdAt === "number"
+        ? firebaseModules.serverTimestamp()
+        : (b.createdAt || firebaseModules.serverTimestamp())
+    };
+    const batch = firebaseModules.writeBatch(db);
+    batch.set(firebaseModules.doc(db, "bookings", b.id), stored, { merge: true });
+    batch.set(firebaseModules.doc(db, "publicBookings", b.id), toPublicBooking({ ...b, status: statusValue }), { merge: true });
+    await batch.commit();
+    return;
+  }
+  if (op.type === "status") {
+    const completed = op.status === "تم";
+    await firebaseModules.setDoc(
+      firebaseModules.doc(db, "bookings", op.id),
+      { status: op.status, completed, updatedAt: op.updatedAt || Date.now() },
+      { merge: true }
+    );
+    const current = bookings.find((x) => x.id === op.id);
+    if (current) {
+      await firebaseModules.setDoc(
+        firebaseModules.doc(db, "publicBookings", op.id),
+        toPublicBooking({ ...current, status: op.status, completed }),
+        { merge: true }
+      );
+    }
+  }
+}
+
+async function flushOfflineQueue() {
+  if (isFlushingQueue || !navigator.onLine || !db || !firebaseModules) return;
+  const queue = readQueue();
+  if (!queue.length) {
+    updateSyncButtonState();
+    return;
+  }
+  isFlushingQueue = true;
+  updateSyncButtonState();
+  showConnectionStatus(`جارٍ مزامنة ${queue.length} تعديل محفوظ أوفلاين...`);
+  try {
+    const remaining = [];
+    for (let i = 0; i < queue.length; i++) {
+      const op = queue[i];
+      try {
+        await applyOpToFirestore(op);
+      } catch (error) {
+        if (error?.code === "permission-denied") {
+          remaining.push(op);
+        } else {
+          remaining.push(op, ...queue.slice(i + 1));
+          break;
+        }
+      }
+    }
+    writeQueue(remaining);
+    if (!remaining.length) {
+      saveBookingsCache();
+      showConnectionStatus("متصل بقاعدة البيانات؛ تمت مزامنة جميع التعديلات بنجاح.");
+    } else {
+      showConnectionStatus(`متصل؛ تبقّى ${remaining.length} تعديل لم يُزامن.`, true);
+    }
+  } finally {
+    isFlushingQueue = false;
+    updateSyncButtonState();
+  }
 }
 
 function stripDirectionMarks(value) {
@@ -456,6 +694,7 @@ function resetState() {
   resetForm();
   if (search) search.value = "";
   if (completedSearch) completedSearch.value = "";
+  updateSyncButtonState();
 }
 
 function returnToLogin() {
@@ -482,8 +721,11 @@ function showNotice(message, isError = false) {
 
 function showConnectionStatus(message, isError = false) {
   if (!connectionStatus) return;
-  connectionStatus.textContent = message;
+  const pending = readQueue().length;
+  const suffix = pending > 0 ? ` • ${pending} معلّق` : "";
+  connectionStatus.textContent = `${message}${suffix}`;
   connectionStatus.classList.toggle("error", isError);
+  updateSyncButtonState();
 }
 
 function createCell(value, label = "") {
@@ -796,19 +1038,28 @@ async function updateBookingStatus(booking, newStatus, selectEl) {
   const completed = newStatus === "تم";
   booking.status = newStatus;
   booking.completed = completed;
+  saveBookingsCache();
   renderBookings();
+
+  if (!navigator.onLine) {
+    enqueueBookingOp({ type: "status", id: booking.id, status: newStatus, completed });
+    showNotice(
+      completed
+        ? `تم نقل حجز ${booking.church} إلى «الخدمات المنفذة (تم)» أوفلاين وسيُزامن تلقائيًا.`
+        : `تم تحديث حالة حجز ${booking.church} إلى «${newStatus}» أوفلاين وسيُزامن تلقائيًا.`
+    );
+    return;
+  }
 
   try {
     await firebaseModules.setDoc(
       firebaseModules.doc(db, "bookings", booking.id),
-      { status: newStatus, completed },
+      { status: newStatus, completed, updatedAt: Date.now() },
       { merge: true }
     );
   } catch (error) {
-    booking.status = prevStatus;
-    booking.completed = prevStatus === "تم";
-    renderBookings();
-    showNotice(`فشل في bookings: ${error.message}`, true);
+    enqueueBookingOp({ type: "status", id: booking.id, status: newStatus, completed });
+    showNotice(`تم حفظ الحالة محليًا وسيُعاد المحاولة: ${error.message}`, true);
     return;
   }
 
@@ -875,15 +1126,23 @@ function deleteBooking(id) {
   const previousBookings = bookings;
   bookings = bookings.filter((item) => item.id !== id);
   if (editingId === id) resetForm();
+  saveBookingsCache();
   renderBookings();
+
+  if (!navigator.onLine) {
+    enqueueBookingOp({ type: "delete", id });
+    showNotice(`تم حذف حجز ${booking.church} أوفلاين وسيُزامن تلقائيًا.`);
+    return;
+  }
 
   const batch = firebaseModules.writeBatch(db);
   batch.delete(firebaseModules.doc(db, "bookings", id));
   batch.delete(firebaseModules.doc(db, "publicBookings", id));
   batch.commit().catch((error) => {
     bookings = previousBookings;
+    enqueueBookingOp({ type: "delete", id });
     renderBookings();
-    showNotice(`تعذر حذف الحجز: ${error.message}`, true);
+    showNotice(`تعذر حذف الحجز مباشرة؛ أُضيف لطابور المزامنة: ${error.message}`, true);
   });
 }
 
@@ -1013,7 +1272,7 @@ function watchBookings() {
   unsubscribeBookings = firebaseModules.onSnapshot(bookingsQuery, (snapshot) => {
     if (!isUnlocked) return;
     const prevById = new Map(bookings.map((b) => [b.id, b]));
-    bookings = snapshot.docs.map((bookingDoc) => {
+    const remoteList = snapshot.docs.map((bookingDoc) => {
       const raw = bookingDoc.data();
       const prev = prevById.get(bookingDoc.id);
       const status = STATUS_OPTIONS.includes(raw.status)
@@ -1030,6 +1289,8 @@ function watchBookings() {
         ages: normalizeAgesList(raw.ages || prev?.ages)
       };
     });
+    bookings = applyPendingQueueToBookings(remoteList);
+    saveBookingsCache();
     isReady = true;
     showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.");
     if (isStatusMenuOpen) {
@@ -1043,8 +1304,14 @@ function watchBookings() {
     }
   }, (error) => {
     if (!isUnlocked) return;
-    isReady = false;
-    showConnectionStatus(`تعذر تحميل الحجوزات: ${error.message}`, true);
+    const loadedCache = loadBookingsCache();
+    isReady = loadedCache || bookings.length > 0;
+    showConnectionStatus(
+      loadedCache
+        ? "وضع أوفلاين؛ يتم عرض الحجوزات المحفوظة محليًا."
+        : `تعذر تحميل الحجوزات: ${error.message}`,
+      true
+    );
     renderBookings();
   });
 }
@@ -1090,50 +1357,92 @@ async function handleAuthState(user) {
   }
 
   applyWideLayoutStyles();
+  ensureSyncButton();
   cleanNotesPlaceholder();
   renameBookerLabels();
   ensureAreaInput();
   ensureAreaColumnHeader();
   switchTab("active");
+
+  if (loadBookingsCache()) {
+    isReady = true;
+    renderBookings();
+  }
+
   if (syncingUid === user.uid && unsubscribeBookings) return;
   syncingUid = user.uid;
-  showConnectionStatus("جارٍ تجهيز الحجوزات المشتركة...");
-  try {
-    await migrateLocalBookings();
-  } catch (error) {
-    if (isUnlocked) showNotice(`تعذر نقل الحجوزات المحفوظة سابقًا: ${error.message}`, true);
-  }
-  try {
-    await syncPublicBookings(user);
-  } catch (error) {
-    if (isUnlocked) showNotice(`تعذر تجهيز جدول الزوار: ${error.message}`, true);
+  showConnectionStatus(navigator.onLine ? "جارٍ تجهيز الحجوزات المشتركة..." : "وضع أوفلاين؛ الحجوزات محفوظة محليًا.");
+  if (navigator.onLine) {
+    try {
+      await migrateLocalBookings();
+    } catch (error) {
+      if (isUnlocked) showNotice(`تعذر نقل الحجوزات المحفوظة سابقًا: ${error.message}`, true);
+    }
+    try {
+      await syncPublicBookings(user);
+    } catch (error) {
+      if (isUnlocked) showNotice(`تعذر تجهيز جدول الزوار: ${error.message}`, true);
+    }
+    await flushOfflineQueue().catch(() => {});
   }
   if (!isUnlocked) return;
   watchBookings();
 }
 
 async function commitBooking(booking, wasEditing) {
+  const localBooking = {
+    ...booking,
+    createdAt: typeof booking.createdAt === "number" ? booking.createdAt : Date.now(),
+    updatedAt: Date.now()
+  };
+
+  const existingIdx = bookings.findIndex((b) => b.id === localBooking.id);
+  if (existingIdx >= 0) {
+    bookings[existingIdx] = localBooking;
+  } else {
+    bookings = [localBooking, ...bookings];
+  }
+  saveBookingsCache();
+
+  const movedToCompleted = normalizeStatus(localBooking) === "تم";
+  resetForm();
+  if (movedToCompleted) {
+    switchTab("completed");
+  } else {
+    renderBookings();
+  }
+
+  if (!navigator.onLine) {
+    enqueueBookingOp({ type: "upsert", id: localBooking.id, booking: localBooking });
+    showNotice(
+      movedToCompleted
+        ? "تم حفظ الحجز أوفلاين ونقله إلى «الخدمات المنفذة (تم)» وسيُزامن تلقائيًا."
+        : wasEditing
+          ? "تم تحديث الحجز أوفلاين وسيُزامن تلقائيًا."
+          : "تم حفظ الحجز أوفلاين وسيُزامن تلقائيًا."
+    );
+    return;
+  }
+
   try {
     const batch = firebaseModules.writeBatch(db);
     batch.set(
-      firebaseModules.doc(db, "bookings", booking.id),
+      firebaseModules.doc(db, "bookings", localBooking.id),
       toStoredBooking(booking)
     );
     batch.set(
-      firebaseModules.doc(db, "publicBookings", booking.id),
-      toPublicBooking(booking)
+      firebaseModules.doc(db, "publicBookings", localBooking.id),
+      toPublicBooking(localBooking)
     );
     await batch.commit();
-    const movedToCompleted = normalizeStatus(booking) === "تم";
-    resetForm();
     if (movedToCompleted) {
-      switchTab("completed");
       showNotice("تم حفظ الحجز ونقله إلى «الخدمات المنفذة (تم)».");
     } else {
       showNotice(wasEditing ? "تم تحديث الحجز بنجاح." : "تم حفظ الحجز بنجاح.");
     }
   } catch (error) {
-    showNotice(`تعذر حفظ الحجز: ${error.message}`, true);
+    enqueueBookingOp({ type: "upsert", id: localBooking.id, booking: localBooking });
+    showNotice(`تم حفظ الحجز محليًا وسيُعاد المحاولة: ${error.message}`, true);
   }
 }
 
@@ -1271,7 +1580,16 @@ completedMonthFilter?.addEventListener("change", renderBookings);
 exportCsvBtn?.addEventListener("click", exportFilteredCsv);
 printTableBtn?.addEventListener("click", () => window.print());
 
+window.addEventListener("online", () => {
+  showConnectionStatus("متصل بقاعدة البيانات؛ جارٍ المزامنة...");
+  flushOfflineQueue().catch(() => {});
+});
+window.addEventListener("offline", () => {
+  showConnectionStatus("وضع أوفلاين؛ التعديلات تُحفظ محليًا.", true);
+});
+
 applyWideLayoutStyles();
+ensureSyncButton();
 cleanNotesPlaceholder();
 renameBookerLabels();
 ensureAreaInput();
@@ -1295,6 +1613,7 @@ async function initializeFirebase() {
     firebaseApp = firebaseModules.initializeApp(firebaseConfig);
     auth = firebaseModules.getAuth(firebaseApp);
     db = firebaseModules.getFirestore(firebaseApp);
+    updateSyncButtonState();
     firebaseModules.onAuthStateChanged(auth, (user) => {
       clearTimeout(fallbackTimer);
       handleAuthState(user);
