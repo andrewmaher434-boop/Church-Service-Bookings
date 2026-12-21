@@ -300,8 +300,21 @@ function writeQueue(queue) {
   updateSyncButtonState();
 }
 
+function readCachedBookingsArray() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BOOKINGS_CACHE_KEY) || "null");
+    return Array.isArray(raw?.bookings) ? raw.bookings : [];
+  } catch (_) {
+    return [];
+  }
+}
+
 function saveBookingsCache() {
   try {
+    const cachedExisting = readCachedBookingsArray();
+    if (bookings.length === 0 && cachedExisting.length > 0 && !navigator.onLine) {
+      return;
+    }
     localStorage.setItem(BOOKINGS_CACHE_KEY, JSON.stringify({
       bookings,
       savedAt: Date.now()
@@ -311,9 +324,9 @@ function saveBookingsCache() {
 
 function loadBookingsCache() {
   try {
-    const raw = JSON.parse(localStorage.getItem(BOOKINGS_CACHE_KEY) || "null");
-    if (!raw || !Array.isArray(raw.bookings)) return false;
-    bookings = raw.bookings.map((item) => ({
+    const listFromCache = readCachedBookingsArray();
+    if (!listFromCache.length) return false;
+    bookings = listFromCache.map((item) => ({
       ...item,
       area: typeof item.area === "string" ? item.area : "",
       status: STATUS_OPTIONS.includes(item.status)
@@ -381,9 +394,14 @@ function enqueueBookingOp(op) {
 
 function applyPendingQueueToBookings(remoteItems) {
   const queue = readQueue();
-  if (!queue.length) return remoteItems;
-
   const byId = new Map(remoteItems.map((b) => [b.id, { ...b }]));
+
+  if (!navigator.onLine && byId.size === 0) {
+    for (const cached of readCachedBookingsArray()) {
+      if (cached?.id) byId.set(cached.id, { ...cached });
+    }
+  }
+
   for (const op of queue) {
     if (op.type === "delete") {
       byId.delete(op.id);
@@ -1289,10 +1307,23 @@ function watchBookings() {
         ages: normalizeAgesList(raw.ages || prev?.ages)
       };
     });
-    bookings = applyPendingQueueToBookings(remoteList);
-    saveBookingsCache();
+
+    const cachedList = readCachedBookingsArray();
+    if (!navigator.onLine && remoteList.length === 0 && cachedList.length > 0) {
+      bookings = applyPendingQueueToBookings(cachedList);
+    } else {
+      bookings = applyPendingQueueToBookings(remoteList);
+      saveBookingsCache();
+    }
+
     isReady = true;
-    showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.");
+    const fromCache = snapshot.metadata?.fromCache === true;
+    if (!navigator.onLine || fromCache) {
+      showConnectionStatus("وضع أوفلاين؛ عرض النسخة المحفوظة محليًا.", true);
+    } else {
+      showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.");
+    }
+
     if (isStatusMenuOpen) {
       clearPendingRenderTimer();
       pendingRenderTimer = setTimeout(() => {
@@ -1339,7 +1370,7 @@ async function handleAuthState(user) {
   cleanupAdmin = null;
   const email = (user.email || "").trim().toLowerCase();
   let emailRole = null;
-  if (email) {
+  if (email && navigator.onLine) {
     try {
       const rSnap = await firebaseModules.getDoc(
         firebaseModules.doc(db, "email_roles", email)
@@ -1371,7 +1402,10 @@ async function handleAuthState(user) {
 
   if (syncingUid === user.uid && unsubscribeBookings) return;
   syncingUid = user.uid;
-  showConnectionStatus(navigator.onLine ? "جارٍ تجهيز الحجوزات المشتركة..." : "وضع أوفلاين؛ الحجوزات محفوظة محليًا.");
+  showConnectionStatus(
+    navigator.onLine ? "جارٍ تجهيز الحجوزات المشتركة..." : "وضع أوفلاين؛ الحجوزات محفوظة محليًا.",
+    !navigator.onLine
+  );
   if (navigator.onLine) {
     try {
       await migrateLocalBookings();
