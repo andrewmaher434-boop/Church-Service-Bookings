@@ -5,7 +5,13 @@ const countEl = document.querySelector("#visitor-booking-count");
 const listEl = document.querySelector("#visitor-booking-list");
 const monthFilter = document.querySelector("#visitor-month-filter");
 const RLM = "\u200F";
+
+const PUBLIC_CACHE_KEY = "church-service-public-bookings-cache-v1";
+const PUBLIC_CACHE_META_KEY = "church-service-public-bookings-cache-meta-v1";
+
 let bookings = [];
+let lastLoadedFromCache = false;
+let lastCacheSavedAt = null;
 
 function createCell(value) {
   const cell = document.createElement("td");
@@ -71,7 +77,68 @@ function ensureTableHeaders() {
   }
 }
 
+function sortBookings(items) {
+  return [...items].sort((first, second) =>
+    (first.date || "").localeCompare(second.date || "") ||
+    (first.time || "").localeCompare(second.time || "") ||
+    (first.church || "").localeCompare(second.church || "", "ar")
+  );
+}
+
+function savePublicCache(items) {
+  try {
+    const savedAt = Date.now();
+    localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify(items));
+    localStorage.setItem(PUBLIC_CACHE_META_KEY, String(savedAt));
+    lastCacheSavedAt = savedAt;
+  } catch (_) {}
+}
+
+function loadPublicCache() {
+  try {
+    const raw = localStorage.getItem(PUBLIC_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const savedAt = Number(localStorage.getItem(PUBLIC_CACHE_META_KEY) || 0) || null;
+    lastCacheSavedAt = savedAt;
+    return parsed.filter((booking) => booking && booking.completed !== true);
+  } catch (_) {
+    return null;
+  }
+}
+
+function formatCacheTime(timestamp) {
+  if (!timestamp) return "";
+  try {
+    return new Date(timestamp).toLocaleString("ar-EG", {
+      dateStyle: "short",
+      timeStyle: "short"
+    });
+  } catch (_) {
+    return "";
+  }
+}
+
 async function loadPublicBookings() {
+  const cached = loadPublicCache();
+  if (cached && cached.length > 0 && bookings.length === 0) {
+    bookings = sortBookings(cached);
+    lastLoadedFromCache = true;
+    renderBookings();
+  }
+
+  if (!navigator.onLine) {
+    if (cached) {
+      bookings = sortBookings(cached);
+      lastLoadedFromCache = true;
+      renderBookings();
+    } else {
+      showStatus("أنت غير متصل بالإنترنت ولا توجد نسخة محفوظة محليًا.", true);
+    }
+    return;
+  }
+
   try {
     const [appModule, firestoreModule] = await Promise.all([
       import("https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js"),
@@ -82,18 +149,29 @@ async function loadPublicBookings() {
     const snapshot = await firestoreModule.getDocs(
       firestoreModule.collection(db, "publicBookings")
     );
-    bookings = snapshot.docs
+    const freshBookings = snapshot.docs
       .map((bookingDoc) => ({ id: bookingDoc.id, ...bookingDoc.data() }))
-      .filter((booking) => booking.completed !== true)
-      .sort((first, second) =>
-        (first.date || "").localeCompare(second.date || "") ||
-        (first.time || "").localeCompare(second.time || "") ||
-        (first.church || "").localeCompare(second.church || "", "ar")
-      );
+      .filter((booking) => booking.completed !== true);
 
+    bookings = sortBookings(freshBookings);
+    lastLoadedFromCache = false;
+    savePublicCache(bookings);
     renderBookings();
   } catch (error) {
-    showStatus(`تعذر تحميل الخدمات: ${error.message}`, true);
+    if (cached) {
+      bookings = sortBookings(cached);
+      lastLoadedFromCache = true;
+      renderBookings();
+      const timeLabel = formatCacheTime(lastCacheSavedAt);
+      showStatus(
+        timeLabel
+          ? `تعذر التحديث المباشر؛ يتم عرض نسخة محفوظة أوفلاين (آخر تحديث: ${timeLabel}).`
+          : "تعذر التحديث المباشر؛ يتم عرض نسخة محفوظة أوفلاين.",
+        true
+      );
+    } else {
+      showStatus(`تعذر تحميل الخدمات: ${error.message}`, true);
+    }
   }
 }
 
@@ -110,9 +188,12 @@ function renderBookings() {
       : `${filtered.length} ${filtered.length === 1 ? "خدمة" : "خدمات"}`;
   }
   if (filtered.length === 0) {
-    showStatus(selectedMonth
-      ? "لا توجد خدمات محجوزة في هذا الشهر."
-      : "لا توجد خدمات محجوزة حاليًا.");
+    showStatus(
+      selectedMonth
+        ? "لا توجد خدمات محجوزة في هذا الشهر."
+        : "لا توجد خدمات محجوزة حاليًا.",
+      !navigator.onLine && lastLoadedFromCache
+    );
     return;
   }
 
@@ -129,8 +210,25 @@ function renderBookings() {
     );
     listEl.append(row);
   }
-  showStatus("الخدمات المحجوزة مرتبة حسب التاريخ والميعاد.");
+
+  if (!navigator.onLine && lastLoadedFromCache) {
+    const timeLabel = formatCacheTime(lastCacheSavedAt);
+    showStatus(
+      timeLabel
+        ? `وضع أوفلاين: عرض نسخة محفوظة (آخر تحديث: ${timeLabel}).`
+        : "وضع أوفلاين: عرض نسخة محفوظة.",
+      true
+    );
+  } else {
+    showStatus("الخدمات المحجوزة مرتبة حسب التاريخ والميعاد.");
+  }
 }
 
 monthFilter?.addEventListener("change", renderBookings);
+window.addEventListener("online", () => {
+  loadPublicBookings();
+});
+window.addEventListener("offline", () => {
+  renderBookings();
+});
 loadPublicBookings();
