@@ -16,6 +16,8 @@ import { firebaseConfig } from './firebase-config.js';
 
 const ADMIN_EMAIL = 'andrewmaher434@gmail.com';
 const DASHBOARD_URL = './bookings.html';
+const OFFLINE_AUTH_MSG =
+  'لا يوجد اتصال بالإنترنت لإتمام تسجيل الدخول. تأكد من الاتصال، أو افتح bookings.html مباشرة إن كنت مسجّلًا سابقًا على هذا الجهاز.';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -35,7 +37,12 @@ function setNotice(text, isError = false) {
   el.classList.toggle('error', isError);
 }
 
+function isNetworkError(e) {
+  return !navigator.onLine || e?.code === 'auth/network-request-failed';
+}
+
 function mapAuthError(e) {
+  if (isNetworkError(e)) return OFFLINE_AUTH_MSG;
   const map = {
     'auth/invalid-credential': 'بيانات الدخول غير صحيحة.',
     'auth/invalid-email': 'صيغة البريد الإلكتروني غير صحيحة.',
@@ -52,7 +59,7 @@ function setBusy(busy) {
   const resetBtn = $('reset-password-btn');
   if (loginBtn) loginBtn.disabled = busy;
   if (reqBtn) reqBtn.disabled = busy;
-  if (resetBtn && (busy || !resetCooldownTimer)) resetBtn.disabled = busy;
+  if (resetBtn) resetBtn.disabled = busy || Boolean(resetCooldownTimer);
 }
 
 function startResetCooldown(seconds = 60) {
@@ -81,6 +88,7 @@ async function resolveRole(user) {
   if (!user || user.isAnonymous) return null;
   const email = normEmail(user.email);
   if (email === normEmail(ADMIN_EMAIL)) return 'admin';
+  if (!navigator.onLine) return 'cached';
   if (email) {
     try {
       const snap = await getDoc(doc(db, 'email_roles', email));
@@ -94,12 +102,22 @@ async function resolveRole(user) {
   return 'viewer';
 }
 
+function syncOfflineBanner() {
+  if (!navigator.onLine && !redirected) {
+    setNotice(OFFLINE_AUTH_MSG, true);
+  }
+}
+
 $('login-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = normEmail($('login-email')?.value);
   const password = $('login-password')?.value || '';
   if (!validEmail(email) || !password) {
     setNotice('أدخل البريد الإلكتروني وكلمة المرور.', true);
+    return;
+  }
+  if (!navigator.onLine) {
+    setNotice(OFFLINE_AUTH_MSG, true);
     return;
   }
   setBusy(true);
@@ -139,6 +157,10 @@ $('request-access-btn')?.addEventListener('click', async () => {
     $('login-email')?.focus();
     return;
   }
+  if (!navigator.onLine) {
+    setNotice('لا يوجد اتصال بالإنترنت لإرسال طلب الانضمام.', true);
+    return;
+  }
   setBusy(true);
   try {
     if (!auth.currentUser) await signInAnonymously(auth);
@@ -167,6 +189,10 @@ $('reset-password-btn')?.addEventListener('click', async () => {
     $('login-email')?.focus();
     return;
   }
+  if (!navigator.onLine) {
+    setNotice('لا يوجد اتصال بالإنترنت لإرسال رابط تعيين كلمة المرور.', true);
+    return;
+  }
   setBusy(true);
   try {
     await sendPasswordResetEmail(auth, email);
@@ -179,10 +205,18 @@ $('reset-password-btn')?.addEventListener('click', async () => {
   }
 });
 
+window.addEventListener('offline', syncOfflineBanner);
+window.addEventListener('online', () => {
+  if (!redirected) setNotice('عاد الاتصال بالإنترنت؛ يمكنك تسجيل الدخول الآن.', false);
+});
+
 onAuthStateChanged(auth, async (user) => {
-  if (!user || user.isAnonymous || redirected) return;
+  if (!user || user.isAnonymous || redirected) {
+    syncOfflineBanner();
+    return;
+  }
   const role = await resolveRole(user);
-  if (role === 'admin' || role === 'editor') {
+  if (role === 'admin' || role === 'editor' || role === 'cached') {
     redirected = true;
     window.location.replace(DASHBOARD_URL);
   }
