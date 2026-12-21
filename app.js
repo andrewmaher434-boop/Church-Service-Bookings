@@ -284,7 +284,7 @@ function ensureAreaInput() {
     input.type = "text";
     input.id = "area";
     input.name = "area";
-    input.placeholder = "مثال: شبرامنت، الهرم، شارع كذا...";
+    input.placeholder = "مثال: شبرا، الهرم، شارع كذا...";
 
     wrapper.append(label, input);
   }
