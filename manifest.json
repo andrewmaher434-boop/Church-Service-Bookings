@@ -1,0 +1,26 @@
+{
+  "name": "إدارة الخدمة - حجوزات الكنائس",
+  "short_name": "الخدمات",
+  "description": "نظام متابعة وإدارة حجوزات ومواعيد الخدمات مع دعم العمل أوفلاين والمزامنة.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./bookings.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f3",
+  "theme_color": "#f6f7f3",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23276451'/%3E%3Cpath fill='%23f6f7f3' d='M88 38h16v34h30v16h-30v66H88V88H58V72h30V38z'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='104' fill='%23276451'/%3E%3Cpath fill='%23f6f7f3' d='M234 102h44v90h80v44h-80v174h-44V236h-80v-44h80v-90z'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
