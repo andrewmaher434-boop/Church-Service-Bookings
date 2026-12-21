@@ -87,6 +87,7 @@ function sortBookings(items) {
 
 function savePublicCache(items) {
   try {
+    if ((!Array.isArray(items) || items.length === 0) && !navigator.onLine) return;
     const savedAt = Date.now();
     localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify(items));
     localStorage.setItem(PUBLIC_CACHE_META_KEY, String(savedAt));
