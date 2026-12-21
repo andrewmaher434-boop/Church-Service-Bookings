@@ -227,6 +227,50 @@ function applyWideLayoutStyles() {
   document.head.append(style);
 }
 
+function stripDirectionMarks(value) {
+  return String(value || "").replace(/[\u200e\u200f]/g, "").trim();
+}
+
+function normalizeAgeValue(age) {
+  if (typeof age !== "string") return "";
+  const cleaned = stripDirectionMarks(age);
+  const mapped = AGE_ALIASES[cleaned] || cleaned;
+  return AGE_OPTIONS.includes(mapped) ? mapped : "";
+}
+
+function normalizeAgesList(ages) {
+  if (!Array.isArray(ages)) return [];
+  const unique = [];
+  for (const age of ages) {
+    const normalized = normalizeAgeValue(age);
+    if (normalized && !unique.includes(normalized)) {
+      unique.push(normalized);
+    }
+  }
+  return unique;
+}
+
+function formatAgeDisplay(age) {
+  const normalized = normalizeAgeValue(age);
+  if (!normalized) return String(age || "");
+  if (/[0-9٠-٩]/.test(normalized)) {
+    return `${RLM}${normalized}`;
+  }
+  return normalized;
+}
+
+function formatTime12Hour(timeStr) {
+  if (!timeStr || typeof timeStr !== "string") return "—";
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return timeStr;
+  const hours = Number(match[1]);
+  const minutes = match[2];
+  if (Number.isNaN(hours) || hours < 0 || hours > 23) return timeStr;
+  const period = hours >= 12 ? "م" : "ص";
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${RLM}${hour12}:${minutes} ${period}`;
+}
+
 function ensureSyncButton() {
   if (!connectionStatus || syncNowBtn) return;
   syncNowBtn = document.createElement("button");
@@ -443,50 +487,6 @@ async function flushOfflineQueue() {
     isFlushingQueue = false;
     updateSyncButtonState();
   }
-}
-
-function stripDirectionMarks(value) {
-  return String(value || "").replace(/[\u200e\u200f]/g, "").trim();
-}
-
-function formatAgeDisplay(age) {
-  const normalized = normalizeAgeValue(age);
-  if (!normalized) return String(age || "");
-  if (/[0-9٠-٩]/.test(normalized)) {
-    return `${RLM}${normalized}`;
-  }
-  return normalized;
-}
-
-function formatTime12Hour(timeStr) {
-  if (!timeStr || typeof timeStr !== "string") return "—";
-  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return timeStr;
-  const hours = Number(match[1]);
-  const minutes = match[2];
-  if (Number.isNaN(hours) || hours < 0 || hours > 23) return timeStr;
-  const period = hours >= 12 ? "م" : "ص";
-  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
-  return `${RLM}${hour12}:${minutes} ${period}`;
-}
-
-function normalizeAgeValue(age) {
-  if (typeof age !== "string") return "";
-  const cleaned = stripDirectionMarks(age);
-  const mapped = AGE_ALIASES[cleaned] || cleaned;
-  return AGE_OPTIONS.includes(mapped) ? mapped : "";
-}
-
-function normalizeAgesList(ages) {
-  if (!Array.isArray(ages)) return [];
-  const unique = [];
-  for (const age of ages) {
-    const normalized = normalizeAgeValue(age);
-    if (normalized && !unique.includes(normalized)) {
-      unique.push(normalized);
-    }
-  }
-  return unique;
 }
 
 function findAgesContainerBox() {
