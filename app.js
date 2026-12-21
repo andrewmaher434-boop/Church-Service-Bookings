@@ -1318,10 +1318,13 @@ function watchBookings() {
 
     isReady = true;
     const fromCache = snapshot.metadata?.fromCache === true;
-    if (!navigator.onLine || fromCache) {
+
+    if (!navigator.onLine) {
       showConnectionStatus("وضع أوفلاين؛ عرض النسخة المحفوظة محليًا.", true);
+    } else if (fromCache) {
+      showConnectionStatus("متصل؛ يتم عرض نسخة مؤقتة وجارٍ التحديث من قاعدة البيانات...", false);
     } else {
-      showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.");
+      showConnectionStatus("متصل بقاعدة البيانات؛ الحجوزات مشتركة بين زوار التطبيق.", false);
     }
 
     if (isStatusMenuOpen) {
@@ -1337,12 +1340,21 @@ function watchBookings() {
     if (!isUnlocked) return;
     const loadedCache = loadBookingsCache();
     isReady = loadedCache || bookings.length > 0;
-    showConnectionStatus(
-      loadedCache
-        ? "وضع أوفلاين؛ يتم عرض الحجوزات المحفوظة محليًا."
-        : `تعذر تحميل الحجوزات: ${error.message}`,
-      true
-    );
+    if (!navigator.onLine) {
+      showConnectionStatus(
+        loadedCache
+          ? "وضع أوفلاين؛ يتم عرض الحجوزات المحفوظة محليًا."
+          : "وضع أوفلاين؛ لا توجد نسخة محفوظة محليًا.",
+        true
+      );
+    } else {
+      showConnectionStatus(
+        loadedCache
+          ? `تعذر التحديث المباشر (${error.message})؛ يتم عرض نسخة مؤقتة.`
+          : `تعذر تحميل الحجوزات: ${error.message}`,
+        true
+      );
+    }
     renderBookings();
   });
 }
