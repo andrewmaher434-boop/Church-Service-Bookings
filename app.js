@@ -127,6 +127,13 @@ adminSectionDetails?.addEventListener("toggle", () => {
   adminDetailsTouched = true;
 });
 
+function isPermissionError(error) {
+  return (
+    error?.code === "permission-denied" ||
+    /insufficient permissions/i.test(error?.message || "")
+  );
+}
+
 function showAdminNotice(message, isError = false) {
   if (!adminNotice) return;
   adminNotice.textContent = message;
@@ -481,13 +488,14 @@ async function flushOfflineQueue() {
   showConnectionStatus(`جارٍ مزامنة ${queue.length} تعديل محفوظ أوفلاين...`);
   try {
     const remaining = [];
+    let blockedByPermissions = 0;
     for (let i = 0; i < queue.length; i++) {
       const op = queue[i];
       try {
         await applyOpToFirestore(op);
       } catch (error) {
-        if (error?.code === "permission-denied") {
-          remaining.push(op);
+        if (isPermissionError(error)) {
+          blockedByPermissions += 1;
         } else {
           remaining.push(op, ...queue.slice(i + 1));
           break;
@@ -495,9 +503,14 @@ async function flushOfflineQueue() {
       }
     }
     writeQueue(remaining);
-    if (!remaining.length) {
+    if (!remaining.length && blockedByPermissions === 0) {
       saveBookingsCache();
       showConnectionStatus("متصل بقاعدة البيانات؛ تمت مزامنة جميع التعديلات بنجاح.");
+    } else if (blockedByPermissions > 0 && !remaining.length) {
+      showConnectionStatus(
+        `تمت إزالة ${blockedByPermissions} تعديل مرفوض بسبب نقص الصلاحيات في Firestore.`,
+        true
+      );
     } else {
       showConnectionStatus(`متصل؛ تبقّى ${remaining.length} تعديل لم يُزامن.`, true);
     }
@@ -1076,6 +1089,13 @@ async function updateBookingStatus(booking, newStatus, selectEl) {
       { merge: true }
     );
   } catch (error) {
+    if (isPermissionError(error)) {
+      showNotice(
+        "تم حفظ الحالة محليًا، لكن قاعدة البيانات رفضت التعديل (نقص صلاحيات للحساب الحالي).",
+        true
+      );
+      return;
+    }
     enqueueBookingOp({ type: "status", id: booking.id, status: newStatus, completed });
     showNotice(`تم حفظ الحالة محليًا وسيُعاد المحاولة: ${error.message}`, true);
     return;
@@ -1158,8 +1178,15 @@ function deleteBooking(id) {
   batch.delete(firebaseModules.doc(db, "publicBookings", id));
   batch.commit().catch((error) => {
     bookings = previousBookings;
-    enqueueBookingOp({ type: "delete", id });
     renderBookings();
+    if (isPermissionError(error)) {
+      showNotice(
+        "تعذر حذف الحجز لأن قاعدة البيانات رفضت العملية (نقص صلاحيات للحساب الحالي).",
+        true
+      );
+      return;
+    }
+    enqueueBookingOp({ type: "delete", id });
     showNotice(`تعذر حذف الحجز مباشرة؛ أُضيف لطابور المزامنة: ${error.message}`, true);
   });
 }
@@ -1487,6 +1514,13 @@ async function commitBooking(booking, wasEditing) {
       showNotice(wasEditing ? "تم تحديث الحجز بنجاح." : "تم حفظ الحجز بنجاح.");
     }
   } catch (error) {
+    if (isPermissionError(error)) {
+      showNotice(
+        "تم حفظ الحجز محليًا، لكن قاعدة البيانات رفضت الحفظ (نقص صلاحيات للحساب الحالي).",
+        true
+      );
+      return;
+    }
     enqueueBookingOp({ type: "upsert", id: localBooking.id, booking: localBooking });
     showNotice(`تم حفظ الحجز محليًا وسيُعاد المحاولة: ${error.message}`, true);
   }
