@@ -33,6 +33,33 @@ function ensureFunStyles() {
   const style = document.createElement("style");
   style.id = "fun-touch-style";
   style.textContent = `
+    .fun-secret-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-inline-start: 8px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 999px;
+      background: #e9f2ed;
+      color: #194b3a;
+      border: 1px dashed #276451;
+      vertical-align: middle;
+      animation: fun-secret-pulse 2.2s ease-in-out infinite;
+    }
+    @keyframes fun-secret-pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.07) translateY(-1px); }
+    }
+    .fun-heading-poke {
+      animation: fun-heading-wiggle 0.35s ease;
+    }
+    @keyframes fun-heading-wiggle {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      30% { transform: translateX(-4px) rotate(-1.5deg); }
+      70% { transform: translateX(4px) rotate(1.5deg); }
+    }
     .fun-toast {
       position: fixed;
       top: 18px;
@@ -199,20 +226,45 @@ function randomizeSubtitle() {
 
 function setupTitleEasterEgg() {
   const heading = document.querySelector(".header h1");
-  if (!heading) return;
+  if (!heading || heading.dataset.funEggReady === "1") return;
+  heading.dataset.funEggReady = "1";
+
+  const badge = document.createElement("span");
+  badge.className = "fun-secret-badge";
+  badge.textContent = "✨ 3×";
+  badge.title = "دوس 3 مرات ورا بعض";
+  heading.append(badge);
+
   let clicks = 0;
   let resetTimer = null;
   heading.style.cursor = "pointer";
+
   heading.addEventListener("click", () => {
     clicks += 1;
     clearTimeout(resetTimer);
+
+    heading.classList.remove("fun-heading-poke");
+    void heading.offsetWidth;
+    heading.classList.add("fun-heading-poke");
+
     resetTimer = setTimeout(() => {
       clicks = 0;
-    }, 900);
-    if (clicks >= 3) {
-      clicks = 0;
-      showFunToast(pickRandom(EASTER_MESSAGES), 3400);
+      badge.textContent = "✨ 3×";
+    }, 1400);
+
+    if (clicks < 3) {
+      const left = 3 - clicks;
+      badge.textContent = `✨ ${left} كمان`;
+      return;
     }
+
+    clicks = 0;
+    badge.textContent = "🎉 فتح!";
+    launchConfetti(18);
+    showFunToast(pickRandom(EASTER_MESSAGES), 3400);
+    setTimeout(() => {
+      if (clicks === 0) badge.textContent = "✨ 3×";
+    }, 1600);
   });
 }
 
@@ -286,6 +338,7 @@ function greetWhenUnlocked() {
 }
 
 function initFunTouch() {
+  ensureFunStyles();
   randomizeSubtitle();
   setupTitleEasterEgg();
   setupNewBookingCelebration();
