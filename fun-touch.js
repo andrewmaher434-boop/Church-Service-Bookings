@@ -7,10 +7,19 @@ const FUN_GREETINGS = [
 ];
 
 const FUN_SUBTITLES = [
-  "سجل يلي مستني ايه.. مفيش وقت للتفكير.",
-  "يا رب ما تنساش تسجل رقم التليفون المرة دي.",
-  "لو نسيت حجز.. إحنا مش مسؤولين.",
-  "مواعيد مضبوطة = خدمة رايقة."
+  "السيستم ده فاضي وبيحب الرغي.. احكيله كل الحجوزات اللي عندك.",
+  "مواعيدك هنا أأمن من الباسورد اللي كاتبه في نوتة الموبايل.",
+  "لما تسجل الحجز هنا، الكنيسة بتبتسم والسيرفر بيرتاح.",
+  "إحنا مش بنقولك تشتغل كتير.. إحنا بنقولك سجّل الحجز وروح اشرب شاي.",
+  "اللي بيسجّل الحجز أول بأول، ده بطل ومستحق كوباية شاي بلمون."
+];
+
+const BOOKING_CELEBRATIONS = [
+  { emoji: "😂", text: "اتسجل يا معلم! الفايربيز ضحك من الفرحة." },
+  { emoji: "💃", text: "حجز جديد نزل.. يلا بينا على رقصة النصر!" },
+  { emoji: "🕺", text: "عاش يا بطل! الجدول بقى يرقص من النظام." },
+  { emoji: "😄", text: "أحلى حجز ده ولا إيه؟ ابتسامة عريضة." },
+  { emoji: "🥳", text: "مبروك! خدمة جديدة اتكتبت في السجل." }
 ];
 
 const EASTER_MESSAGES = [
@@ -46,6 +55,43 @@ function ensureFunStyles() {
       opacity: 1;
       transform: translateY(0);
     }
+    .fun-celebration {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      z-index: 10000;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+      border-radius: 999px;
+      background: #194b3a;
+      color: #f6f7f3;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22);
+      font-size: 14px;
+      font-weight: 700;
+      transform: translate(-50%, 24px) scale(0.92);
+      opacity: 0;
+      transition: transform 0.28s cubic-bezier(0.2, 1.25, 0.4, 1), opacity 0.22s ease;
+      pointer-events: none;
+      max-width: min(92vw, 440px);
+    }
+    .fun-celebration.show {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+    .fun-dance-emoji {
+      font-size: 30px;
+      line-height: 1;
+      display: inline-block;
+      animation: fun-dance 0.55s ease-in-out infinite;
+    }
+    @keyframes fun-dance {
+      0%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
+      25% { transform: translateY(-7px) rotate(-14deg) scale(1.12); }
+      50% { transform: translateY(0) rotate(0deg) scale(1); }
+      75% { transform: translateY(-7px) rotate(14deg) scale(1.12); }
+    }
     .fun-confetti-piece {
       position: fixed;
       top: -14px;
@@ -71,6 +117,7 @@ function ensureFunStyles() {
 }
 
 let toastTimer = null;
+let celebrationTimer = null;
 
 function showFunToast(message, durationMs = 3600) {
   ensureFunStyles();
@@ -89,6 +136,38 @@ function showFunToast(message, durationMs = 3600) {
   toastTimer = setTimeout(() => {
     toast.classList.remove("show");
   }, durationMs);
+}
+
+function showBookingCelebration(churchName = "") {
+  ensureFunStyles();
+  const item = pickRandom(BOOKING_CELEBRATIONS);
+  let card = document.getElementById("fun-celebration");
+  if (!card) {
+    card = document.createElement("div");
+    card.id = "fun-celebration";
+    card.className = "fun-celebration";
+    card.setAttribute("role", "status");
+    card.setAttribute("aria-live", "polite");
+
+    const emojiSpan = document.createElement("span");
+    emojiSpan.className = "fun-dance-emoji";
+    const textSpan = document.createElement("span");
+    textSpan.className = "fun-celebration-text";
+    card.append(emojiSpan, textSpan);
+    document.body.append(card);
+  }
+
+  card.querySelector(".fun-dance-emoji").textContent = item.emoji;
+  const suffix = churchName ? ` (${churchName})` : "";
+  card.querySelector(".fun-celebration-text").textContent = `${item.text}${suffix}`;
+
+  card.classList.remove("show");
+  requestAnimationFrame(() => card.classList.add("show"));
+  clearTimeout(celebrationTimer);
+  celebrationTimer = setTimeout(() => {
+    card.classList.remove("show");
+  }, 3200);
+  launchConfetti(22);
 }
 
 function launchConfetti(count = 28) {
@@ -137,6 +216,48 @@ function setupTitleEasterEgg() {
   });
 }
 
+function setupNewBookingCelebration() {
+  const form = document.querySelector("#booking-form");
+  const formTitle = document.querySelector("#form-title");
+  const formNotice = document.querySelector("#form-notice");
+  if (!form || !formNotice) return;
+
+  form.addEventListener("submit", () => {
+    const isEditing = (formTitle?.textContent || "").includes("تعديل");
+    if (isEditing) return;
+
+    const churchName = String(form.elements.church?.value || "").trim();
+    const agesChecked = form.querySelectorAll('input[name="ages"]:checked').length;
+    if (!churchName || agesChecked === 0) return;
+
+    let fired = false;
+    const triggerIfSaved = () => {
+      if (fired) return;
+      const msg = (formNotice.textContent || "").trim();
+      if (!msg) return;
+      if (formNotice.classList.contains("error") || /تعذر|فشل|رفضت/.test(msg)) {
+        fired = true;
+        observer.disconnect();
+        clearTimeout(safetyTimer);
+        return;
+      }
+      if (/تم حفظ|أوفلاين|نقل/.test(msg)) {
+        fired = true;
+        observer.disconnect();
+        clearTimeout(safetyTimer);
+        showBookingCelebration(churchName);
+      }
+    };
+
+    const observer = new MutationObserver(triggerIfSaved);
+    observer.observe(formNotice, { childList: true, characterData: true, subtree: true, attributes: true });
+
+    const safetyTimer = setTimeout(() => {
+      observer.disconnect();
+    }, 8000);
+  });
+}
+
 function setupCompletionCelebration() {
   document.addEventListener("change", (event) => {
     const target = event.target;
@@ -167,6 +288,7 @@ function greetWhenUnlocked() {
 function initFunTouch() {
   randomizeSubtitle();
   setupTitleEasterEgg();
+  setupNewBookingCelebration();
   setupCompletionCelebration();
 
   if (greetWhenUnlocked()) return;
