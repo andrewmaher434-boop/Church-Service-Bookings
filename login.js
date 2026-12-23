@@ -1,223 +1,226 @@
-import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
   getAuth,
+  onAuthStateChanged,
   signInWithEmailAndPassword,
   signInAnonymously,
   sendPasswordResetEmail,
-  onAuthStateChanged
-} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
   getFirestore,
   doc,
   getDoc,
-  setDoc
-} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
-import { firebaseConfig } from './firebase-config.js';
+  setDoc,
+  addDoc,
+  collection,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
 
-const ADMIN_EMAIL = 'andrewmaher434@gmail.com';
-const DASHBOARD_URL = './bookings.html';
-const OFFLINE_AUTH_MSG =
-  'لا يوجد اتصال بالإنترنت لإتمام تسجيل الدخول. تأكد من الاتصال، أو افتح bookings.html مباشرة إن كنت مسجّلًا سابقًا على هذا الجهاز.';
+const BOOTSTRAP_ADMIN_EMAIL = "andrewmaher434@gmail.com";
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-const $ = (id) => document.getElementById(id);
-const normEmail = (v) => String(v || '').trim().toLowerCase();
-const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normEmail(v));
+const loginForm = document.getElementById("login-form");
+const emailInput = document.getElementById("login-email");
+const passwordInput = document.getElementById("login-password");
+const guestButton = document.getElementById("guest-login-button");
+const resetButton = document.getElementById("reset-password-button");
+const requestForm = document.getElementById("access-request-form");
+const requestNameInput = document.getElementById("request-name");
+const requestEmailInput = document.getElementById("request-email");
+const noticeEl = document.getElementById("auth-notice");
 
-let redirected = false;
-let resetCooldownTimer = null;
-
-function setNotice(text, isError = false) {
-  const el = $('login-notice');
-  if (!el) return;
-  el.textContent = text;
-  el.classList.toggle('error', isError);
+function normalizeEmail(value) {
+  return String(value || "").trim().toLowerCase();
 }
 
-function isNetworkError(e) {
-  return !navigator.onLine || e?.code === 'auth/network-request-failed';
+function setNotice(message, isError = false) {
+  if (!noticeEl) return;
+  noticeEl.textContent = message;
+  noticeEl.classList.toggle("error", isError);
 }
 
-function mapAuthError(e) {
-  if (isNetworkError(e)) return OFFLINE_AUTH_MSG;
-  const map = {
-    'auth/invalid-credential': 'بيانات الدخول غير صحيحة.',
-    'auth/invalid-email': 'صيغة البريد الإلكتروني غير صحيحة.',
-    'auth/user-not-found': 'هذا البريد غير مسجل في Authentication بعد.',
-    'auth/too-many-requests': 'تم إرسال طلبات كثيرة جدًا؛ انتظر قليلًا ثم أعد المحاولة.',
-    'permission-denied': 'لا توجد صلاحية؛ راجع قواعد Firestore.'
-  };
-  return map[e?.code] || e?.message || 'حدث خطأ.';
-}
+async function resolveUserRole(user) {
+  if (!user || user.isAnonymous) return "viewer";
+  const email = normalizeEmail(user.email);
+  if (email === BOOTSTRAP_ADMIN_EMAIL) return "admin";
 
-function setBusy(busy) {
-  const loginBtn = $('login-submit');
-  const reqBtn = $('request-access-btn');
-  const resetBtn = $('reset-password-btn');
-  if (loginBtn) loginBtn.disabled = busy;
-  if (reqBtn) reqBtn.disabled = busy;
-  if (resetBtn) resetBtn.disabled = busy || Boolean(resetCooldownTimer);
-}
-
-function startResetCooldown(seconds = 60) {
-  clearInterval(resetCooldownTimer);
-  const btn = $('reset-password-btn');
-  if (!btn) return;
-  let remaining = seconds;
-  btn.disabled = true;
-  const baseText = 'نسيت كلمة المرور / إرسال رابط تعيين';
-  btn.textContent = `${baseText} (${remaining}s)`;
-
-  resetCooldownTimer = setInterval(() => {
-    remaining -= 1;
-    if (remaining <= 0) {
-      clearInterval(resetCooldownTimer);
-      resetCooldownTimer = null;
-      btn.disabled = false;
-      btn.textContent = baseText;
-    } else {
-      btn.textContent = `${baseText} (${remaining}s)`;
-    }
-  }, 1000);
-}
-
-async function resolveRole(user) {
-  if (!user || user.isAnonymous) return null;
-  const email = normEmail(user.email);
-  if (email === normEmail(ADMIN_EMAIL)) return 'admin';
-  if (!navigator.onLine) return 'cached';
-  if (email) {
-    try {
-      const snap = await getDoc(doc(db, 'email_roles', email));
-      if (snap.exists() && snap.data()?.role) return snap.data().role;
-    } catch (_) {}
-  }
   try {
-    const uSnap = await getDoc(doc(db, 'users', user.uid));
-    if (uSnap.exists() && uSnap.data()?.role) return uSnap.data().role;
-  } catch (_) {}
-  return 'viewer';
+    if (email) {
+      const emailRoleSnap = await getDoc(doc(db, "email_roles", email));
+      if (emailRoleSnap.exists()) {
+        const role = String(emailRoleSnap.data()?.role || "").toLowerCase();
+        if (role === "admin" || role === "editor") return role;
+      }
+    }
+  } catch (err) {
+    console.warn("Failed to read email_roles:", err);
+  }
+
+  try {
+    const userSnap = await getDoc(doc(db, "users", user.uid));
+    if (userSnap.exists()) {
+      const role = String(userSnap.data()?.role || "").toLowerCase();
+      if (role === "admin" || role === "editor") return role;
+    }
+  } catch (err) {
+    console.warn("Failed to read users doc:", err);
+  }
+
+  return "viewer";
 }
 
-function syncOfflineBanner() {
-  if (!navigator.onLine && !redirected) {
-    setNotice(OFFLINE_AUTH_MSG, true);
+async function syncUserProfile(user) {
+  if (!user || user.isAnonymous) return;
+
+  const email = normalizeEmail(user.email);
+  const userRef = doc(db, "users", user.uid);
+
+  try {
+    const existing = await getDoc(userRef);
+    const payload = {
+      uid: user.uid,
+      email,
+      displayName: user.displayName || email.split("@")[0] || "",
+      lastLoginAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+
+    if (!existing.exists()) {
+      payload.role = "viewer";
+      payload.createdAt = serverTimestamp();
+    }
+
+    await setDoc(userRef, payload, { merge: true });
+  } catch (err) {
+    if (err?.code !== "permission-denied") {
+      console.warn("Failed to sync user profile:", err);
+    }
   }
 }
 
-$('login-form')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const email = normEmail($('login-email')?.value);
-  const password = $('login-password')?.value || '';
-  if (!validEmail(email) || !password) {
-    setNotice('أدخل البريد الإلكتروني وكلمة المرور.', true);
+async function routeSignedInUser(user) {
+  if (!user) return;
+
+  if (user.isAnonymous) {
+    window.location.replace("./visitors.html");
     return;
   }
-  if (!navigator.onLine) {
-    setNotice(OFFLINE_AUTH_MSG, true);
+
+  await syncUserProfile(user);
+  const role = await resolveUserRole(user);
+
+  if (role === "admin" || role === "editor") {
+    window.location.replace("./bookings.html");
+  } else {
+    window.location.replace("./visitors.html");
+  }
+}
+
+loginForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const email = normalizeEmail(emailInput?.value);
+  const password = String(passwordInput?.value || "");
+
+  if (!email || !password) {
+    setNotice("من فضلك أدخل البريد الإلكتروني وكلمة المرور.", true);
     return;
   }
-  setBusy(true);
-  setNotice('جارٍ تسجيل الدخول...', false);
+
+  setNotice("جارٍ تسجيل الدخول...");
   try {
     const cred = await signInWithEmailAndPassword(auth, email, password);
-    const role = await resolveRole(cred.user);
-    await setDoc(
-      doc(db, 'users', cred.user.uid),
-      {
-        email,
-        role: role === 'admin' ? 'admin' : (role === 'editor' ? 'editor' : 'viewer'),
-        updatedAt: Date.now()
-      },
-      { merge: true }
-    ).catch(() => {});
-    redirected = true;
-    window.location.replace(DASHBOARD_URL);
+    await routeSignedInUser(cred.user);
   } catch (err) {
-    console.error('Login error:', err);
-    setNotice(mapAuthError(err), true);
-  } finally {
-    setBusy(false);
+    const code = err?.code || "";
+    if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+      setNotice("بيانات الدخول غير صحيحة.", true);
+    } else if (code === "auth/network-request-failed") {
+      setNotice("تعذر الاتصال بالشبكة. تحقق من الإنترنت وحاول مرة أخرى.", true);
+    } else {
+      setNotice("تعذر تسجيل الدخول حاليًا.", true);
+    }
   }
 });
 
-$('request-access-btn')?.addEventListener('click', async () => {
-  const name = String($('requester-name')?.value || '').trim();
-  const email = normEmail($('login-email')?.value);
-  if (name.length < 3) {
-    setNotice('اكتب الاسم الكامل (3 أحرف على الأقل) قبل إرسال الطلب.', true);
-    $('requester-name')?.focus();
-    return;
-  }
-  if (!validEmail(email)) {
-    setNotice('اكتب بريدًا إلكترونيًا صحيحًا لإرسال طلب الانضمام.', true);
-    $('login-email')?.focus();
-    return;
-  }
-  if (!navigator.onLine) {
-    setNotice('لا يوجد اتصال بالإنترنت لإرسال طلب الانضمام.', true);
-    return;
-  }
-  setBusy(true);
+guestButton?.addEventListener("click", async () => {
+  setNotice("جارٍ الدخول كزائر...");
   try {
-    if (!auth.currentUser) await signInAnonymously(auth);
-    const uid = auth.currentUser.uid;
-    const docId = `${email.replace(/[^a-z0-9._-]/g, '_')}_${uid.slice(0, 8)}`;
-    await setDoc(doc(db, 'access_requests', docId), {
-      name,
-      email,
-      role: 'editor',
-      status: 'pending',
-      uid,
-      createdAt: Date.now()
-    });
-    setNotice('تم إرسال طلب الانضمام؛ انتظر موافقة الأدمن.');
+    const cred = await signInAnonymously(auth);
+    await routeSignedInUser(cred.user);
   } catch (err) {
-    setNotice(mapAuthError(err), true);
-  } finally {
-    setBusy(false);
+    setNotice("تعذر الدخول كزائر حاليًا.", true);
   }
 });
 
-$('reset-password-btn')?.addEventListener('click', async () => {
-  const email = normEmail($('login-email')?.value);
-  if (!validEmail(email)) {
-    setNotice('اكتب البريد الإلكتروني أولًا لإرسال رابط تعيين/تغيير كلمة المرور.', true);
-    $('login-email')?.focus();
+resetButton?.addEventListener("click", async () => {
+  const email = normalizeEmail(emailInput?.value);
+  if (!email) {
+    setNotice("اكتب البريد الإلكتروني أولًا لإرسال رابط استعادة كلمة المرور.", true);
     return;
   }
-  if (!navigator.onLine) {
-    setNotice('لا يوجد اتصال بالإنترنت لإرسال رابط تعيين كلمة المرور.', true);
-    return;
-  }
-  setBusy(true);
   try {
     await sendPasswordResetEmail(auth, email);
-    setNotice(`تم إرسال رابط تعيين/تغيير كلمة المرور إلى ${email}.`);
-    startResetCooldown(60);
+    setNotice("تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك.");
   } catch (err) {
-    setNotice(mapAuthError(err), true);
-  } finally {
-    setBusy(false);
+    setNotice("تعذر إرسال رابط إعادة التعيين. تأكد من صحة البريد.", true);
   }
 });
 
-window.addEventListener('offline', syncOfflineBanner);
-window.addEventListener('online', () => {
-  if (!redirected) setNotice('عاد الاتصال بالإنترنت؛ يمكنك تسجيل الدخول الآن.', false);
+requestForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = String(requestNameInput?.value || "").trim();
+  const email = normalizeEmail(requestEmailInput?.value);
+
+  if (name.length < 3 || email.length < 5) {
+    setNotice("أدخل الاسم والبريد الإلكتروني بشكل صحيح.", true);
+    return;
+  }
+
+  setNotice("جارٍ إرسال طلب الانضمام...");
+  try {
+    let actor = auth.currentUser;
+    if (!actor) {
+      const anonCred = await signInAnonymously(auth);
+      actor = anonCred.user;
+    }
+
+    await addDoc(collection(db, "access_requests"), {
+      uid: actor.uid,
+      name,
+      email,
+      role: "editor",
+      status: "pending",
+      createdAt: serverTimestamp()
+    });
+
+    requestForm.reset();
+    setNotice("تم إرسال طلب الانضمام بنجاح. سيتم مراجعته من الأدمن.");
+  } catch (err) {
+    if (err?.code === "permission-denied") {
+      setNotice("تم رفض إرسال الطلب بموجب قواعد الصلاحيات.", true);
+    } else {
+      setNotice("تعذر إرسال طلب الانضمام حاليًا.", true);
+    }
+  }
 });
 
 onAuthStateChanged(auth, async (user) => {
-  if (!user || user.isAnonymous || redirected) {
-    syncOfflineBanner();
-    return;
-  }
-  const role = await resolveRole(user);
-  if (role === 'admin' || role === 'editor' || role === 'cached') {
-    redirected = true;
-    window.location.replace(DASHBOARD_URL);
+  if (!user) return;
+  const onLoginPage =
+    window.location.pathname.endsWith("/login.html") ||
+    window.location.pathname.endsWith("/index.html") ||
+    window.location.pathname.endsWith("/");
+  if (onLoginPage && !loginForm?.dataset.submitting) {
+    await routeSignedInUser(user);
   }
 });
+
+window.logoutCurrentUser = async function logoutCurrentUser() {
+  await signOut(auth);
+  window.location.replace("./login.html");
+};
