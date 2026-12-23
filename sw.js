@@ -1,15 +1,17 @@
-const CACHE_NAME = "church-bookings-shell-v2";
+const CACHE_NAME = "church-bookings-shell-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./bookings.html",
   "./visitors.html",
   "./styles.css",
+  "./styles.css?v=4",
   "./app.js",
   "./visitors.js",
   "./login.js",
   "./firebase-config.js",
   "./admin-roles.js",
+  "./fun-touch.js",
   "./manifest.json"
 ];
 
