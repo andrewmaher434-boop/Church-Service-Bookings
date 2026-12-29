@@ -8,6 +8,7 @@ const RLM = "\u200F";
 
 const PUBLIC_CACHE_KEY = "church-service-public-bookings-cache-v1";
 const PUBLIC_CACHE_META_KEY = "church-service-public-bookings-cache-meta-v1";
+const SHARED_BOOKINGS_CACHE_KEY = "church-bookings-cache-v1";
 
 let bookings = [];
 let lastLoadedFromCache = false;
@@ -85,9 +86,31 @@ function sortBookings(items) {
   );
 }
 
+function readSharedFallbackBookings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SHARED_BOOKINGS_CACHE_KEY) || "null");
+    const list = Array.isArray(raw?.bookings) ? raw.bookings : [];
+    if (!list.length) return null;
+    return list
+      .filter((b) => b && b.completed !== true && b.status !== "تم")
+      .map((b) => ({
+        id: b.id,
+        church: b.church,
+        area: b.area || "",
+        date: b.date,
+        time: b.time,
+        ages: Array.isArray(b.ages) ? b.ages : [],
+        notes: b.notes || "",
+        completed: false
+      }));
+  } catch (_) {
+    return null;
+  }
+}
+
 function savePublicCache(items) {
   try {
-    if ((!Array.isArray(items) || items.length === 0) && !navigator.onLine) return;
+    if (!Array.isArray(items) || items.length === 0) return;
     const savedAt = Date.now();
     localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify(items));
     localStorage.setItem(PUBLIC_CACHE_META_KEY, String(savedAt));
@@ -98,14 +121,20 @@ function savePublicCache(items) {
 function loadPublicCache() {
   try {
     const raw = localStorage.getItem(PUBLIC_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return null;
     const savedAt = Number(localStorage.getItem(PUBLIC_CACHE_META_KEY) || 0) || null;
     lastCacheSavedAt = savedAt;
-    return parsed.filter((booking) => booking && booking.completed !== true);
+
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const filtered = parsed.filter((booking) => booking && booking.completed !== true);
+        if (filtered.length > 0) return filtered;
+      }
+    }
+
+    return readSharedFallbackBookings();
   } catch (_) {
-    return null;
+    return readSharedFallbackBookings();
   }
 }
 
@@ -130,7 +159,7 @@ async function loadPublicBookings() {
   }
 
   if (!navigator.onLine) {
-    if (cached) {
+    if (cached && cached.length > 0) {
       bookings = sortBookings(cached);
       lastLoadedFromCache = true;
       renderBookings();
@@ -142,10 +171,10 @@ async function loadPublicBookings() {
 
   try {
     const [appModule, firestoreModule] = await Promise.all([
-      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js"),
-      import("https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js")
+      import("https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js")
     ]);
-    const app = appModule.initializeApp(firebaseConfig);
+    const app = appModule.getApps().length ? appModule.getApps()[0] : appModule.initializeApp(firebaseConfig);
     const db = firestoreModule.getFirestore(app);
     const snapshot = await firestoreModule.getDocs(
       firestoreModule.collection(db, "publicBookings")
@@ -154,12 +183,20 @@ async function loadPublicBookings() {
       .map((bookingDoc) => ({ id: bookingDoc.id, ...bookingDoc.data() }))
       .filter((booking) => booking.completed !== true);
 
-    bookings = sortBookings(freshBookings);
-    lastLoadedFromCache = false;
-    savePublicCache(bookings);
+    if (freshBookings.length > 0) {
+      bookings = sortBookings(freshBookings);
+      lastLoadedFromCache = false;
+      savePublicCache(bookings);
+    } else if (cached && cached.length > 0) {
+      bookings = sortBookings(cached);
+      lastLoadedFromCache = true;
+    } else {
+      bookings = [];
+      lastLoadedFromCache = false;
+    }
     renderBookings();
   } catch (error) {
-    if (cached) {
+    if (cached && cached.length > 0) {
       bookings = sortBookings(cached);
       lastLoadedFromCache = true;
       renderBookings();
