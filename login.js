@@ -19,6 +19,9 @@ import {
 import { firebaseConfig } from "./firebase-config.js";
 
 const BOOTSTRAP_ADMIN_EMAIL = "andrewmaher434@gmail.com";
+const OFFLINE_SESSION_KEY = "church-bookings-session-v1";
+const OFFLINE_ROLE_KEY = "church-bookings-role-v1";
+const OFFLINE_CACHE_KEY = "church-bookings-cache-v1";
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -44,14 +47,104 @@ function setNotice(message, isError = false) {
   noticeEl.classList.toggle("error", isError);
 }
 
+function saveOfflineSession(user) {
+  try {
+    localStorage.setItem(OFFLINE_SESSION_KEY, JSON.stringify({
+      email: normalizeEmail(user?.email || ""),
+      uid: String(user?.uid || ""),
+      isAnonymous: Boolean(user?.isAnonymous),
+      savedAt: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function loadOfflineSession() {
+  try {
+    return JSON.parse(localStorage.getItem(OFFLINE_SESSION_KEY) || "null");
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveOfflineRole(user, role) {
+  try {
+    localStorage.setItem(OFFLINE_ROLE_KEY, JSON.stringify({
+      email: normalizeEmail(user?.email || ""),
+      uid: String(user?.uid || ""),
+      role: role || "viewer",
+      savedAt: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function loadOfflineRole(email, uid) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OFFLINE_ROLE_KEY) || "null");
+    if (!raw) return null;
+    const normEmail = normalizeEmail(email);
+    const match = (normEmail && raw.email === normEmail) || (uid && raw.uid === uid);
+    return match ? raw : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function hasOfflineSnapshot() {
+  try {
+    return Boolean(localStorage.getItem(OFFLINE_CACHE_KEY));
+  } catch (_) {
+    return false;
+  }
+}
+
+function clearOfflineAuthKeys() {
+  try {
+    localStorage.removeItem(OFFLINE_SESSION_KEY);
+    localStorage.removeItem(OFFLINE_ROLE_KEY);
+  } catch (_) {}
+}
+
+function enterOfflineFallback(emailInputValue = "") {
+  const sess = loadOfflineSession();
+  const normEmail = normalizeEmail(emailInputValue || sess?.email || "");
+  if (emailInputValue && sess?.email && normEmail !== sess.email) return false;
+
+  const cachedRole = loadOfflineRole(normEmail, sess?.uid);
+  const role =
+    cachedRole?.role ||
+    (normEmail === BOOTSTRAP_ADMIN_EMAIL ? "admin" : sess?.isAnonymous ? "viewer" : "viewer");
+
+  if (!sess && !cachedRole && !hasOfflineSnapshot()) return false;
+
+  saveOfflineSession({
+    email: normEmail,
+    uid: sess?.uid || cachedRole?.uid || "offline-user",
+    isAnonymous: Boolean(sess?.isAnonymous)
+  });
+
+  if (sess?.isAnonymous || role === "viewer") {
+    window.location.replace("./visitors.html");
+  } else {
+    window.location.replace("./bookings.html");
+  }
+  return true;
+}
+
 async function resolveUserRole(user) {
   if (!user || user.isAnonymous) return "viewer";
   const email = normalizeEmail(user.email);
   if (email === BOOTSTRAP_ADMIN_EMAIL) return "admin";
 
+  const cached = loadOfflineRole(email, user.uid);
+  if (!navigator.onLine && cached?.role) {
+    return cached.role;
+  }
+
+  let fetched = false;
   try {
     if (email) {
       const emailRoleSnap = await getDoc(doc(db, "email_roles", email));
+      fetched = true;
       if (emailRoleSnap.exists()) {
         const role = String(emailRoleSnap.data()?.role || "").toLowerCase();
         if (role === "admin" || role === "editor") return role;
@@ -63,6 +156,7 @@ async function resolveUserRole(user) {
 
   try {
     const userSnap = await getDoc(doc(db, "users", user.uid));
+    fetched = true;
     if (userSnap.exists()) {
       const role = String(userSnap.data()?.role || "").toLowerCase();
       if (role === "admin" || role === "editor") return role;
@@ -71,11 +165,12 @@ async function resolveUserRole(user) {
     console.warn("Failed to read users doc:", err);
   }
 
+  if (!fetched && cached?.role) return cached.role;
   return "viewer";
 }
 
 async function syncUserProfile(user) {
-  if (!user || user.isAnonymous) return;
+  if (!user || user.isAnonymous || !navigator.onLine) return;
 
   const email = normalizeEmail(user.email);
   const userRef = doc(db, "users", user.uid);
@@ -106,13 +201,17 @@ async function syncUserProfile(user) {
 async function routeSignedInUser(user) {
   if (!user) return;
 
+  saveOfflineSession(user);
+
   if (user.isAnonymous) {
+    saveOfflineRole(user, "viewer");
     window.location.replace("./visitors.html");
     return;
   }
 
   await syncUserProfile(user);
   const role = await resolveUserRole(user);
+  saveOfflineRole(user, role);
 
   if (role === "admin" || role === "editor") {
     window.location.replace("./bookings.html");
@@ -131,6 +230,7 @@ loginForm?.addEventListener("submit", async (event) => {
     return;
   }
 
+  if (loginForm) loginForm.dataset.submitting = "1";
   setNotice("جارٍ تسجيل الدخول...");
   try {
     const cred = await signInWithEmailAndPassword(auth, email, password);
@@ -139,11 +239,15 @@ loginForm?.addEventListener("submit", async (event) => {
     const code = err?.code || "";
     if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
       setNotice("بيانات الدخول غير صحيحة.", true);
+    } else if (code === "auth/network-request-failed" && enterOfflineFallback(email)) {
+      return;
     } else if (code === "auth/network-request-failed") {
       setNotice("تعذر الاتصال بالشبكة. تحقق من الإنترنت وحاول مرة أخرى.", true);
     } else {
       setNotice("تعذر تسجيل الدخول حاليًا.", true);
     }
+  } finally {
+    if (loginForm) delete loginForm.dataset.submitting;
   }
 });
 
@@ -153,6 +257,10 @@ guestButton?.addEventListener("click", async () => {
     const cred = await signInAnonymously(auth);
     await routeSignedInUser(cred.user);
   } catch (err) {
+    if (err?.code === "auth/network-request-failed" && hasOfflineSnapshot()) {
+      window.location.replace("./visitors.html");
+      return;
+    }
     setNotice("تعذر الدخول كزائر حاليًا.", true);
   }
 });
@@ -221,6 +329,9 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 window.logoutCurrentUser = async function logoutCurrentUser() {
-  await signOut(auth);
+  clearOfflineAuthKeys();
+  try {
+    await signOut(auth);
+  } catch (_) {}
   window.location.replace("./login.html");
 };
