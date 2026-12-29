@@ -9,6 +9,7 @@ const LEGACY_BOOKINGS_CACHE_KEY = "church-service-bookings-cache-v1";
 const BOOKINGS_QUEUE_KEY = "church-service-bookings-queue-v1";
 const OFFLINE_SESSION_KEY = "church-bookings-session-v1";
 const OFFLINE_ROLE_KEY = "church-bookings-role-v1";
+const LOGGED_OUT_FLAG_KEY = "church-bookings-logged-out-v1";
 const ADMIN_EMAIL = "andrewmaher434@gmail.com";
 const RLM = "\u200F";
 const BOOKER_LABEL = "الخادم المسؤل";
@@ -136,6 +137,21 @@ function isPermissionError(error) {
     error?.code === "permission-denied" ||
     /insufficient permissions/i.test(error?.message || "")
   );
+}
+
+function isLoggedOutFlag() {
+  try {
+    return sessionStorage.getItem(LOGGED_OUT_FLAG_KEY) === "1";
+  } catch (_) {
+    return false;
+  }
+}
+
+function setLoggedOutFlag(enabled) {
+  try {
+    if (enabled) sessionStorage.setItem(LOGGED_OUT_FLAG_KEY, "1");
+    else sessionStorage.removeItem(LOGGED_OUT_FLAG_KEY);
+  } catch (_) {}
 }
 
 function canUseOnlineFirebase() {
@@ -595,6 +611,7 @@ async function flushOfflineQueue() {
 }
 
 function openOfflineFallbackApp() {
+  if (isLoggedOutFlag()) return false;
   const sess = loadOfflineSession();
   const cachedBookings = readCachedBookingsArray();
   const hasQueue = readQueue().length > 0;
@@ -832,7 +849,7 @@ function resetState() {
 }
 
 function returnToLogin() {
-  if (!navigator.onLine && openOfflineFallbackApp()) {
+  if (!navigator.onLine && !isLoggedOutFlag() && openOfflineFallbackApp()) {
     return;
   }
   resetState();
@@ -1495,6 +1512,10 @@ function watchBookings() {
 }
 
 async function handleAuthState(user) {
+  if (isLoggedOutFlag()) {
+    returnToLogin();
+    return;
+  }
   if (!user) {
     returnToLogin();
     return;
@@ -1682,17 +1703,17 @@ function exportFilteredCsv() {
 tabActive?.addEventListener("pointerdown", () => switchTab("active"));
 tabCompleted?.addEventListener("pointerdown", () => switchTab("completed"));
 
-lockButton?.addEventListener("click", async () => {
+lockButton?.addEventListener("click", () => {
   clearOfflineAuthKeys();
-  if (isOfflineSession) {
-    returnToLogin();
-    return;
-  }
+  setLoggedOutFlag(true);
+  resetState();
   try {
-    await firebaseModules.signOut(auth);
-  } catch (error) {
-    showConnectionStatus(`تعذر تسجيل الخروج: ${error.message}`, true);
-  }
+    firebaseModules?.signOut?.(auth)?.catch?.(() => {});
+  } catch (_) {}
+  if (appContent) appContent.hidden = true;
+  if (authStatus) authStatus.hidden = false;
+  if (authNotice) authNotice.textContent = "جارٍ التحويل إلى صفحة تسجيل الدخول...";
+  window.location.replace("index.html");
 });
 
 selectPrimaryBtn?.addEventListener("click", () => {
@@ -1779,7 +1800,7 @@ exportCsvBtn?.addEventListener("click", exportFilteredCsv);
 printTableBtn?.addEventListener("click", () => window.print());
 
 window.addEventListener("online", () => {
-  if (isOfflineSession && auth?.currentUser) {
+  if (isOfflineSession && auth?.currentUser && !isLoggedOutFlag()) {
     isOfflineSession = false;
     handleAuthState(auth.currentUser).catch(() => {});
     return;
@@ -1802,7 +1823,7 @@ syncStaticAgeCheckboxes();
 async function initializeFirebase() {
   const fallbackTimer = setTimeout(() => {
     if (authStatus && !authStatus.hidden) {
-      if (!navigator.onLine && openOfflineFallbackApp()) {
+      if (!navigator.onLine && !isLoggedOutFlag() && openOfflineFallbackApp()) {
         return;
       }
       if (authNotice) {
@@ -1828,7 +1849,7 @@ async function initializeFirebase() {
     });
   } catch (error) {
     clearTimeout(fallbackTimer);
-    if (openOfflineFallbackApp()) {
+    if (!isLoggedOutFlag() && openOfflineFallbackApp()) {
       return;
     }
     if (authNotice) {
