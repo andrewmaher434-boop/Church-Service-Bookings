@@ -4,8 +4,11 @@ import { initAdminRoles } from "./admin-roles.js";
 const STORAGE_KEY = "church-service-bookings";
 const MIGRATION_KEY = "church-service-bookings-firebase-migrated";
 const PUBLIC_SYNC_KEY = "church-service-bookings-public-synced-v2";
-const BOOKINGS_CACHE_KEY = "church-service-bookings-cache-v1";
+const BOOKINGS_CACHE_KEY = "church-bookings-cache-v1";
+const LEGACY_BOOKINGS_CACHE_KEY = "church-service-bookings-cache-v1";
 const BOOKINGS_QUEUE_KEY = "church-service-bookings-queue-v1";
+const OFFLINE_SESSION_KEY = "church-bookings-session-v1";
+const OFFLINE_ROLE_KEY = "church-bookings-role-v1";
 const ADMIN_EMAIL = "andrewmaher434@gmail.com";
 const RLM = "\u200F";
 const BOOKER_LABEL = "الخادم المسؤل";
@@ -107,6 +110,7 @@ let auth;
 let db;
 let firebaseApp;
 let isUnlocked = false;
+let isOfflineSession = false;
 let unsubscribeBookings = null;
 let cleanupAdmin = null;
 let adminDetailsTouched = false;
@@ -132,6 +136,66 @@ function isPermissionError(error) {
     error?.code === "permission-denied" ||
     /insufficient permissions/i.test(error?.message || "")
   );
+}
+
+function canUseOnlineFirebase() {
+  return Boolean(navigator.onLine && db && firebaseModules && !isOfflineSession);
+}
+
+function createBookingId() {
+  if (db && firebaseModules) {
+    return firebaseModules.doc(firebaseModules.collection(db, "bookings")).id;
+  }
+  return `bkg_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function loadOfflineSession() {
+  try {
+    return JSON.parse(localStorage.getItem(OFFLINE_SESSION_KEY) || "null");
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveOfflineSession(user) {
+  try {
+    localStorage.setItem(OFFLINE_SESSION_KEY, JSON.stringify({
+      email: String(user?.email || "").trim().toLowerCase(),
+      uid: String(user?.uid || ""),
+      isAnonymous: Boolean(user?.isAnonymous),
+      savedAt: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function loadOfflineRole(email, uid) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OFFLINE_ROLE_KEY) || "null");
+    if (!raw) return null;
+    const normEmail = String(email || "").trim().toLowerCase();
+    const match = (normEmail && raw.email === normEmail) || (uid && raw.uid === uid);
+    return match ? raw : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveOfflineRole(user, role) {
+  try {
+    localStorage.setItem(OFFLINE_ROLE_KEY, JSON.stringify({
+      email: String(user?.email || "").trim().toLowerCase(),
+      uid: String(user?.uid || ""),
+      role: role || "viewer",
+      savedAt: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function clearOfflineAuthKeys() {
+  try {
+    localStorage.removeItem(OFFLINE_SESSION_KEY);
+    localStorage.removeItem(OFFLINE_ROLE_KEY);
+  } catch (_) {}
 }
 
 function showAdminNotice(message, isError = false) {
@@ -309,8 +373,16 @@ function writeQueue(queue) {
 
 function readCachedBookingsArray() {
   try {
-    const raw = JSON.parse(localStorage.getItem(BOOKINGS_CACHE_KEY) || "null");
-    return Array.isArray(raw?.bookings) ? raw.bookings : [];
+    for (const keyName of [BOOKINGS_CACHE_KEY, LEGACY_BOOKINGS_CACHE_KEY]) {
+      const raw = JSON.parse(localStorage.getItem(keyName) || "null");
+      if (Array.isArray(raw?.bookings) && raw.bookings.length) {
+        return raw.bookings;
+      }
+      if (Array.isArray(raw) && raw.length) {
+        return raw;
+      }
+    }
+    return [];
   } catch (_) {
     return [];
   }
@@ -322,10 +394,12 @@ function saveBookingsCache() {
     if (bookings.length === 0 && cachedExisting.length > 0 && !navigator.onLine) {
       return;
     }
-    localStorage.setItem(BOOKINGS_CACHE_KEY, JSON.stringify({
+    const payload = JSON.stringify({
       bookings,
       savedAt: Date.now()
-    }));
+    });
+    localStorage.setItem(BOOKINGS_CACHE_KEY, payload);
+    localStorage.setItem(LEGACY_BOOKINGS_CACHE_KEY, payload);
   } catch (_) {}
 }
 
@@ -353,7 +427,7 @@ function updateSyncButtonState() {
   if (!syncNowBtn) return;
   const pending = readQueue().length;
   syncNowBtn.textContent = pending > 0 ? `مزامنة الآن (${pending})` : "مزامنة الآن";
-  syncNowBtn.disabled = !navigator.onLine || pending === 0 || isFlushingQueue || !db || !firebaseModules;
+  syncNowBtn.disabled = !canUseOnlineFirebase() || pending === 0 || isFlushingQueue;
 }
 
 function enqueueBookingOp(op) {
@@ -394,7 +468,7 @@ function enqueueBookingOp(op) {
   }
   writeQueue(filtered);
   saveBookingsCache();
-  if (navigator.onLine && db && firebaseModules) {
+  if (canUseOnlineFirebase()) {
     flushOfflineQueue().catch(() => {});
   }
 }
@@ -403,7 +477,7 @@ function applyPendingQueueToBookings(remoteItems) {
   const queue = readQueue();
   const byId = new Map(remoteItems.map((b) => [b.id, { ...b }]));
 
-  if (!navigator.onLine && byId.size === 0) {
+  if ((!navigator.onLine || isOfflineSession) && byId.size === 0) {
     for (const cached of readCachedBookingsArray()) {
       if (cached?.id) byId.set(cached.id, { ...cached });
     }
@@ -434,7 +508,7 @@ function applyPendingQueueToBookings(remoteItems) {
 }
 
 async function applyOpToFirestore(op) {
-  if (!db || !firebaseModules) throw new Error("Firebase غير جاهز.");
+  if (!canUseOnlineFirebase()) throw new Error("Firebase غير جاهز.");
   if (op.type === "delete") {
     const batch = firebaseModules.writeBatch(db);
     batch.delete(firebaseModules.doc(db, "bookings", op.id));
@@ -477,7 +551,7 @@ async function applyOpToFirestore(op) {
 }
 
 async function flushOfflineQueue() {
-  if (isFlushingQueue || !navigator.onLine || !db || !firebaseModules) return;
+  if (isFlushingQueue || !canUseOnlineFirebase()) return;
   const queue = readQueue();
   if (!queue.length) {
     updateSyncButtonState();
@@ -518,6 +592,34 @@ async function flushOfflineQueue() {
     isFlushingQueue = false;
     updateSyncButtonState();
   }
+}
+
+function openOfflineFallbackApp() {
+  const sess = loadOfflineSession();
+  const cachedBookings = readCachedBookingsArray();
+  const hasQueue = readQueue().length > 0;
+  if (!sess && !cachedBookings.length && !hasQueue) return false;
+
+  isUnlocked = true;
+  isOfflineSession = true;
+  isReady = true;
+  if (authStatus) authStatus.hidden = true;
+  if (appContent) appContent.hidden = false;
+  if (adminPanel) adminPanel.hidden = true;
+
+  applyWideLayoutStyles();
+  ensureSyncButton();
+  cleanNotesPlaceholder();
+  renameBookerLabels();
+  ensureAreaInput();
+  ensureAreaColumnHeader();
+  switchTab("active");
+
+  loadBookingsCache();
+  bookings = applyPendingQueueToBookings(bookings);
+  renderBookings();
+  showConnectionStatus("وضع أوفلاين؛ عرض النسخة المحفوظة محليًا.", true);
+  return true;
 }
 
 function findAgesContainerBox() {
@@ -707,6 +809,7 @@ function switchTab(nextTab) {
 
 function resetState() {
   isUnlocked = false;
+  isOfflineSession = false;
   unsubscribeBookings?.();
   unsubscribeBookings = null;
   cleanupAdmin?.();
@@ -729,6 +832,9 @@ function resetState() {
 }
 
 function returnToLogin() {
+  if (!navigator.onLine && openOfflineFallbackApp()) {
+    return;
+  }
   resetState();
   if (appContent) appContent.hidden = true;
   if (authStatus) authStatus.hidden = false;
@@ -1072,7 +1178,7 @@ async function updateBookingStatus(booking, newStatus, selectEl) {
   saveBookingsCache();
   renderBookings();
 
-  if (!navigator.onLine) {
+  if (!canUseOnlineFirebase()) {
     enqueueBookingOp({ type: "status", id: booking.id, status: newStatus, completed });
     showNotice(
       completed
@@ -1167,7 +1273,7 @@ function deleteBooking(id) {
   saveBookingsCache();
   renderBookings();
 
-  if (!navigator.onLine) {
+  if (!canUseOnlineFirebase()) {
     enqueueBookingOp({ type: "delete", id });
     showNotice(`تم حذف حجز ${booking.church} أوفلاين وسيُزامن تلقائيًا.`);
     return;
@@ -1219,7 +1325,7 @@ function toStoredBooking(booking) {
     notes: String(booking.notes || "").trim(),
     ages: normalizeAgesList(booking.ages),
     completed: statusValue === "تم",
-    createdAt: booking.createdAt || firebaseModules.serverTimestamp()
+    createdAt: booking.createdAt || (firebaseModules ? firebaseModules.serverTimestamp() : Date.now())
   };
 }
 
@@ -1229,7 +1335,7 @@ function normalizeLegacyBooking(booking) {
   }
   const id = typeof booking.id === "string" && booking.id
     ? booking.id
-    : firebaseModules.doc(firebaseModules.collection(db, "bookings")).id;
+    : createBookingId();
   if (id.length > 128 || id.includes("/")) {
     throw new Error("يوجد حجز محلي بمعرّف غير صالح.");
   }
@@ -1258,6 +1364,7 @@ function normalizeLegacyBooking(booking) {
 }
 
 async function migrateLocalBookings() {
+  if (!canUseOnlineFirebase()) return;
   if (localStorage.getItem(MIGRATION_KEY) === "true") return;
   const saved = localStorage.getItem(STORAGE_KEY);
   const parsed = saved ? JSON.parse(saved) : [];
@@ -1284,6 +1391,7 @@ async function migrateLocalBookings() {
 }
 
 async function syncPublicBookings(user) {
+  if (!canUseOnlineFirebase() || !user) return;
   const token = await user.getIdTokenResult();
   if (token.claims.role !== "admin") return;
 
@@ -1308,7 +1416,7 @@ async function syncPublicBookings(user) {
 }
 
 function watchBookings() {
-  if (!isUnlocked) return;
+  if (!isUnlocked || !canUseOnlineFirebase()) return;
   const bookingsQuery = firebaseModules.query(
     firebaseModules.collection(db, "bookings"),
     firebaseModules.orderBy("createdAt", "desc")
@@ -1402,24 +1510,29 @@ async function handleAuthState(user) {
   }
 
   isUnlocked = true;
+  isOfflineSession = false;
+  saveOfflineSession(user);
   if (authStatus) authStatus.hidden = true;
   if (appContent) appContent.hidden = false;
 
   cleanupAdmin?.();
   cleanupAdmin = null;
   const email = (user.email || "").trim().toLowerCase();
-  let emailRole = null;
+  let emailRole = loadOfflineRole(email, user.uid)?.role || null;
   if (email && navigator.onLine) {
     try {
       const rSnap = await firebaseModules.getDoc(
         firebaseModules.doc(db, "email_roles", email)
       );
-      if (rSnap.exists()) emailRole = rSnap.data()?.role || null;
+      if (rSnap.exists()) {
+        emailRole = rSnap.data()?.role || emailRole;
+      }
     } catch (_) {}
   }
   const isAdmin = !user.isAnonymous && (email === ADMIN_EMAIL || emailRole === "admin");
+  saveOfflineRole(user, isAdmin ? "admin" : (emailRole || "editor"));
   if (adminPanel) adminPanel.hidden = !isAdmin;
-  if (isAdmin) {
+  if (isAdmin && navigator.onLine) {
     if (adminSectionDetails && !adminDetailsTouched) {
       adminSectionDetails.open = true;
     }
@@ -1485,7 +1598,7 @@ async function commitBooking(booking, wasEditing) {
     renderBookings();
   }
 
-  if (!navigator.onLine) {
+  if (!canUseOnlineFirebase()) {
     enqueueBookingOp({ type: "upsert", id: localBooking.id, booking: localBooking });
     showNotice(
       movedToCompleted
@@ -1570,6 +1683,11 @@ tabActive?.addEventListener("pointerdown", () => switchTab("active"));
 tabCompleted?.addEventListener("pointerdown", () => switchTab("completed"));
 
 lockButton?.addEventListener("click", async () => {
+  clearOfflineAuthKeys();
+  if (isOfflineSession) {
+    returnToLogin();
+    return;
+  }
   try {
     await firebaseModules.signOut(auth);
   } catch (error) {
@@ -1624,7 +1742,7 @@ form?.addEventListener("submit", async (event) => {
   const selectedStatus = existingBooking ? normalizeStatus(existingBooking) : "قيد التنفيذ";
 
   const booking = {
-    id: editingId || firebaseModules.doc(firebaseModules.collection(db, "bookings")).id,
+    id: editingId || createBookingId(),
     church: String(data.get("church") || "").trim(),
     area: String(form.elements.area?.value ?? data.get("area") ?? "").trim(),
     phone: String(data.get("phone") || "").trim(),
@@ -1635,7 +1753,7 @@ form?.addEventListener("submit", async (event) => {
     notes: String(data.get("notes") || "").trim(),
     ages,
     completed: selectedStatus === "تم",
-    createdAt: existingBooking?.createdAt || firebaseModules.serverTimestamp()
+    createdAt: existingBooking?.createdAt || (canUseOnlineFirebase() ? firebaseModules.serverTimestamp() : Date.now())
   };
 
   const wasEditing = editingId !== null;
@@ -1661,6 +1779,11 @@ exportCsvBtn?.addEventListener("click", exportFilteredCsv);
 printTableBtn?.addEventListener("click", () => window.print());
 
 window.addEventListener("online", () => {
+  if (isOfflineSession && auth?.currentUser) {
+    isOfflineSession = false;
+    handleAuthState(auth.currentUser).catch(() => {});
+    return;
+  }
   showConnectionStatus("متصل بقاعدة البيانات؛ جارٍ المزامنة...");
   flushOfflineQueue().catch(() => {});
 });
@@ -1678,8 +1801,13 @@ syncStaticAgeCheckboxes();
 
 async function initializeFirebase() {
   const fallbackTimer = setTimeout(() => {
-    if (authStatus && !authStatus.hidden && authNotice) {
-      authNotice.textContent = "استغرق التحقق من تسجيل الدخول وقتًا أطول من المعتاد. افتح Console (F12) أو أعد تحميل الصفحة.";
+    if (authStatus && !authStatus.hidden) {
+      if (!navigator.onLine && openOfflineFallbackApp()) {
+        return;
+      }
+      if (authNotice) {
+        authNotice.textContent = "استغرق التحقق من تسجيل الدخول وقتًا أطول من المعتاد. افتح Console (F12) أو أعد تحميل الصفحة.";
+      }
     }
   }, 6000);
 
@@ -1700,6 +1828,9 @@ async function initializeFirebase() {
     });
   } catch (error) {
     clearTimeout(fallbackTimer);
+    if (openOfflineFallbackApp()) {
+      return;
+    }
     if (authNotice) {
       authNotice.textContent = `تعذر تحميل خدمة تسجيل الدخول: ${error.message}`;
     }
